@@ -146,11 +146,11 @@ export default function JiraConnectionsPage() {
                       <div className="mt-2 grid gap-3 md:grid-cols-2">
                         <div>
                           <Label>Environment variable holding the email</Label>
-                          <Input value={emailEnv} onChange={(e) => setEmailEnv(e.target.value)} placeholder="EDD_JIRA_EMAIL_FLYWHEEL" className="mt-1 h-8" />
+                          <Input value={emailEnv} onChange={(e) => setEmailEnv(e.target.value)} placeholder="EDD_JIRA_EMAIL_<SITE>" className="mt-1 h-8" />
                         </div>
                         <div>
                           <Label>Environment variable holding the API token</Label>
-                          <Input value={tokenEnv} onChange={(e) => setTokenEnv(e.target.value)} placeholder="EDD_JIRA_TOKEN_FLYWHEEL" className="mt-1 h-8" />
+                          <Input value={tokenEnv} onChange={(e) => setTokenEnv(e.target.value)} placeholder="EDD_JIRA_TOKEN_<SITE>" className="mt-1 h-8" />
                         </div>
                       </div>
                     </details>
@@ -195,7 +195,7 @@ export default function JiraConnectionsPage() {
                         {sites.map((x) => <option key={x} value={x}>{x}</option>)}
                       </NativeSelect>
                     ) : (
-                      <Input value={discoverSite} onChange={(e) => setDiscoverSite(e.target.value)} placeholder="https://annalect.atlassian.net" className="h-8 w-80" />
+                      <Input value={discoverSite} onChange={(e) => setDiscoverSite(e.target.value)} placeholder="https://your-company.atlassian.net" className="h-8 w-80" />
                     )}
                     <Button variant="outline" size="sm" onClick={() => discover.refetch()} disabled={discover.isFetching || !s.configured || (!sites.length && !discoverSite)}>{discover.isFetching ? <Loader2 className="animate-spin" /> : <Search />} Discover</Button>
                   </div>

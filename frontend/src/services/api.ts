@@ -153,14 +153,145 @@ export interface FileDetail {
   kt_items: Record<string, unknown>[]
 }
 
+export interface NarrativeFlag { code: string; severity: 'danger' | 'warning' | 'info'; text: string; value: number | string | null; link: { type: string; value: string } | null; data?: Record<string, unknown> }
+export interface Narrative {
+  period: { label: string }
+  scope: string
+  headline: string
+  paragraphs: { kind: 'headline' | 'delivery' | 'releases' | 'people' | 'risks' | 'next'; text: string }[]
+  flags: NarrativeFlag[]
+  facts: Record<string, number | string | null>
+  generated_at: string
+}
+
+export interface Forecast {
+  scope: string
+  history: { weeks: number; days: number; completed: number; per_week: { week: string; completed: number }[]; avg_per_week: number; avg_per_day: number }
+  remaining: number
+  confidence: 'good' | 'fair' | 'low'
+  runs: number
+  generated_at: string
+  completion: { percentiles: { p: number; days: number; date: string | null }[]; beyond_horizon_share: number } | null
+  by_date: { date: string; days: number; percentiles: { p: number; completed: number }[]; probability_all_done: number | null; expected: number } | null
+  note: string | null
+}
+
 export const dashboardApi = {
   executive: (qs: string) => api.get<ExecutiveData>(`/dashboard/executive${q(qs)}`).then((r) => r.data),
+  narrative: (qs: string) => api.get<Narrative>(`/dashboard/narrative${q(qs)}`).then((r) => r.data),
+  forecast: (qs: string, targetDate?: string | null, remaining?: number | null) =>
+    api.get<Forecast>(`/dashboard/forecast${q(qs)}`, { params: { ...(targetDate ? { target_date: targetDate } : {}), ...(remaining != null ? { remaining } : {}) } }).then((r) => r.data),
   team: (qs: string) => api.get<TeamData>(`/dashboard/team${q(qs)}`).then((r) => r.data),
   activities: (qs: string, page = 1, pageSize = 100) =>
     api.get<Paged<Activity>>(`/dashboard/activities${q(qs, { page, page_size: pageSize })}`).then((r) => r.data),
   compare: (qs: string, a: [string, string], b: [string, string]) =>
     api.get<CompareData>(`/dashboard/compare${q(qs, { a_start: a[0], a_end: a[1], b_start: b[0], b_end: b[1] })}`).then((r) => r.data),
   quality: (qs: string, scope: 'period' | 'all' = 'period') => api.get<DataQuality>(`/dashboard/data-quality${q(qs, { scope })}`).then((r) => r.data),
+}
+
+// ---------------------------------------------------------------------------------------------- intelligence
+export interface RiskModelStatus {
+  trained: boolean
+  reason: string | null
+  samples: number
+  positives: number
+  tickets: number
+  snapshot_ages: number[]
+  auc: number | null
+  accuracy: number | null
+  brier: number | null
+  trained_at: string | null
+  data_version: number | null
+  top_features: { feature: string; weight: number }[]
+  method: string
+  features: string[]
+}
+export interface IntelligenceStatus {
+  model: RiskModelStatus
+  llm: { enabled: boolean; provider: string | null; model: string | null; sends_ticket_text: boolean }
+  capabilities: string[]
+}
+export type RiskBand = 'high' | 'medium' | 'low'
+export interface RiskFactor { factor: string; value: number; impact: number }
+export interface RiskItem {
+  ticket_id: string
+  employee: string | null
+  project: string | null
+  jira_board: string | null
+  sprint: string | null
+  work_status: string | null
+  work_type: string | null
+  due_date: string | null
+  overdue: boolean
+  ticket_link: string | null
+  summary: string | null
+  risk: number
+  band: RiskBand
+  factors: RiskFactor[]
+  age_days: number
+  days_blocked: number
+}
+export interface RiskSummary { open: number; high: number; medium: number; low: number; expected_slips?: number }
+export interface RiskResponse {
+  items: RiskItem[]
+  summary: RiskSummary
+  by_employee?: { employee: string; open: number; high: number; avg_risk: number }[]
+  model: RiskModelStatus
+}
+export interface AnomalyItem {
+  scope: string
+  group_by: string
+  metric: string
+  metric_label: string
+  week: string
+  value: number
+  baseline_median: number
+  z: number
+  baseline_min?: number
+  baseline_max?: number
+  baseline_weeks?: number
+  history?: { week: string; value: number }[]
+  meaning?: string
+  detail?: string
+  direction: 'up' | 'down'
+  severity: 'danger' | 'warning' | 'info'
+  text: string
+}
+export interface AnomaliesResponse {
+  weeks: number
+  threshold: number
+  items: AnomalyItem[]
+  series: Record<string, { week: string; value: number }[]>
+}
+export interface Recommendation {
+  kind: 'focus' | 'unblock' | 'rebalance' | 'due' | 'hygiene' | string
+  priority: number
+  title: string
+  detail: string
+  evidence: string[]
+  effect: string | null
+  tickets: string[]
+  employees?: string[]
+}
+export interface RecommendationsResponse { items: Recommendation[]; risk_summary: RiskSummary; model: RiskModelStatus }
+export interface AskResponse {
+  question: string
+  spec: { intent: string; parser: string; status: string[]; employee: string[]; project: string[]; jira_board: string[]; sprint: string[]; preset: string | null }
+  filters: Period & Record<string, unknown>
+  answer: string
+  data: Record<string, unknown> | null
+  links?: { label: string; url: string }[]
+  grounding?: string
+}
+
+export const intelligenceApi = {
+  status: () => api.get<IntelligenceStatus>('/intelligence/status').then((r) => r.data),
+  risk: (qs: string, limit = 100) => api.get<RiskResponse>(`/intelligence/risk${q(qs, { limit })}`).then((r) => r.data),
+  anomalies: (qs: string, groupBy: 'employee' | 'jira_board' = 'employee') =>
+    api.get<AnomaliesResponse>(`/intelligence/anomalies${q(qs, { group_by: groupBy })}`).then((r) => r.data),
+  recommendations: (qs: string) => api.get<RecommendationsResponse>(`/intelligence/recommendations${q(qs)}`).then((r) => r.data),
+  ask: (qs: string, question: string) => api.post<AskResponse>(`/intelligence/ask${q(qs)}`, { question }).then((r) => r.data),
+  retrain: () => api.post<RiskModelStatus>('/intelligence/retrain').then((r) => r.data),
 }
 
 export const employeeApi = {
@@ -170,6 +301,7 @@ export const employeeApi = {
   activities: (name: string, qs: string) =>
     api.get<Paged<Activity>>(`/employees/${encodeURIComponent(name)}/activities${q(qs, { page_size: 1000 })}`).then((r) => r.data),
   performance: (name: string, qs: string) => api.get<Performance>(`/employees/${encodeURIComponent(name)}/performance${q(qs)}`).then((r) => r.data),
+  narrative: (name: string, qs: string) => api.get<Narrative>(`/employees/${encodeURIComponent(name)}/narrative${q(qs)}`).then((r) => r.data),
 }
 
 export interface Performance {
@@ -268,7 +400,37 @@ export const reportApi = {
   generate: (body: ReportRequest) => api.post<ReportInfo>('/reports/generate', body).then((r) => r.data),
   list: () => api.get<{ items: ReportInfo[] }>('/reports').then((r) => r.data.items),
   downloadUrl: (id: string) => `/api/v1/reports/download/${id}`,
+  schedules: () => api.get<{ items: ReportSchedule[]; cadences: string[]; presets: string[]; formats: string[]; email_enabled: boolean }>('/reports/schedules').then((r) => r.data),
+  createSchedule: (body: ScheduleBody) => api.post<ReportSchedule>('/reports/schedules', body).then((r) => r.data),
+  updateSchedule: (id: string, body: Partial<ScheduleBody>) => api.patch<ReportSchedule>(`/reports/schedules/${id}`, body).then((r) => r.data),
+  deleteSchedule: (id: string) => api.delete(`/reports/schedules/${id}`).then((r) => r.data),
+  sendScheduleNow: (id: string) => api.post<SchedulePreview>(`/reports/schedules/${id}/send-now`).then((r) => r.data),
+  previewSchedule: (id: string) => api.post<SchedulePreview>(`/reports/schedules/${id}/preview`).then((r) => r.data),
 }
+
+export interface ScheduleBody {
+  name: string
+  recipients: string[]
+  cadence: 'daily' | 'weekly' | 'fortnightly'
+  weekday: number
+  hour_utc: number
+  preset: string
+  format: 'pdf' | 'xlsx' | 'none'
+  report_type: string
+  include_narrative: boolean
+  active: boolean
+  filters: Record<string, string[]>
+}
+export interface ReportSchedule extends ScheduleBody {
+  id: string
+  owner_id: string
+  owner: { id: string; name: string; email: string } | null
+  last_run_at: string | null
+  last_status: string | null
+  next_run_at: string | null
+  created_at: string
+}
+export interface SchedulePreview { sent: boolean; subject: string; paragraphs: string[]; flags: string[]; recipients: string[]; attachment: string | null; reason?: string }
 
 export function filtersBodyFromQuery(qs: string): Record<string, unknown> {
   const p = new URLSearchParams(qs)
@@ -283,4 +445,24 @@ export function filtersBodyFromQuery(qs: string): Record<string, unknown> {
   }
   if (p.get('search')) body.search = p.get('search')
   return body
+}
+
+export interface SavedView {
+  id: string
+  owner_id: string
+  name: string
+  path: string
+  query: string
+  shared: boolean
+  url: string
+  mine: boolean
+  owner: { name: string; email: string } | null
+  created_at: string
+  updated_at: string
+}
+export const viewsApi = {
+  list: () => api.get<{ items: SavedView[] }>('/views').then((r) => r.data.items),
+  create: (body: { name: string; path: string; query: string; shared: boolean }) => api.post<SavedView>('/views', body).then((r) => r.data),
+  update: (id: string, body: Partial<{ name: string; shared: boolean; query: string }>) => api.patch<SavedView>(`/views/${id}`, body).then((r) => r.data),
+  remove: (id: string) => api.delete(`/views/${id}`).then((r) => r.data),
 }

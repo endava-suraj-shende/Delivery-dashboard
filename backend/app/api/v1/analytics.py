@@ -1,6 +1,7 @@
-﻿"""Employee, project, Jira, deployment, dashboard, search and config endpoints."""
+"""Employee, project, Jira, deployment, dashboard, search and config endpoints."""
 from __future__ import annotations
 
+from datetime import date
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
@@ -13,6 +14,7 @@ from app.events.event_bus import Events
 from app.schemas.common import StatusConfigUpdate, StatusMappingAdd
 from app.services.container import Container
 from app.services.filter_service import Filters
+from app.schemas import responses as R
 from app.services.performance_service import BANDS, PERFORMANCE_RULES, metric_rows, team_summary
 
 employees = APIRouter(prefix="/employees", tags=["Employees"])
@@ -38,7 +40,7 @@ def _resolve_name(values: list, name: str, kind: str) -> str:
 
 
 # ---------------------------------------------------------------- employees
-@employees.get("")
+@employees.get("", response_model=R.EmployeesOut)
 def list_employees(f: Filters = Depends(filters), c: Container = Depends(loaded_container)) -> Dict[str, Any]:
     ov = c.analytics.overview(f)
     all_names = c.analytics.roster(f)
@@ -105,7 +107,7 @@ def employee_performance(name: str, f: Filters = Depends(filters), c: Container 
             "previous": {"period": prev["period"], "kpis": prev["kpis"], "trend": prev["charts"]["trend"]},
             "performance": {"current": cur_row, "previous": prev_row, "metrics": metric_rows(cur_row or {}, prev_row),
                             "bands": BANDS, "rules": PERFORMANCE_RULES},
-            "tickets": c.analytics.tickets_view(ff)["items"], "releases": c.analytics.releases_view(ff)["items"]}
+            "tickets": c.analytics.tickets_view(ff, compact=True)["items"], "releases": c.analytics.releases_view(ff)["items"]}
 
 
 # ---------------------------------------------------------------- projects
@@ -120,7 +122,7 @@ def project_summary(name: str, f: Filters = Depends(filters), c: Container = Dep
     name = _resolve_name(c.analytics.dimension_values()["projects"], name, "Project")
     ff = _with(f, project=[name])
     ov = c.analytics.overview(ff)
-    return {**ov, "project": name, "tickets": c.analytics.tickets_view(ff)["items"],
+    return {**ov, "project": name, "tickets": c.analytics.tickets_view(ff, compact=True)["items"],
             "releases": c.analytics.releases_view(ff)["items"]}
 
 
@@ -136,7 +138,7 @@ def _sprint_catalogue(c: Container) -> list:
     return list(c.jira_source.stats.sprints or [])
 
 
-@sprints.get("")
+@sprints.get("", response_model=R.SprintsOut)
 def list_sprints(f: Filters = Depends(filters), c: Container = Depends(loaded_container)) -> Dict[str, Any]:
     items = c.analytics.sprint_table(f, _sprint_catalogue(c))
     active = next((s["name"] for s in items if s.get("state") == "active"), None)
@@ -178,7 +180,7 @@ def sprint_detail(name: str, f: Filters = Depends(filters), c: Container = Depen
               and (s.get("start_date") or "") < (row.get("start_date") or "~")]
     prev = max(closed, key=lambda s: s.get("start_date") or "") if closed else None
     return {**ov, "sprint": row, "previous_sprint": prev,
-            "tickets": c.analytics.tickets_view(ff)["items"], "releases": c.analytics.releases_view(ff)["items"]}
+            "tickets": c.analytics.tickets_view(ff, compact=True)["items"], "releases": c.analytics.releases_view(ff)["items"]}
 
 
 # ---------------------------------------------------------------- jira
@@ -198,9 +200,30 @@ def jira_status_distribution(f: Filters = Depends(filters), c: Container = Depen
             "by_board": ch["status_by_board"], "trend": ch["trend"]}
 
 
-@jira.get("/tickets")
-def jira_tickets(f: Filters = Depends(filters), c: Container = Depends(loaded_container)) -> Dict[str, Any]:
-    return c.analytics.tickets_view(f)
+@dashboard.get("/narrative", response_model=R.NarrativeOut)
+def dashboard_narrative(f: Filters = Depends(filters), c: Container = Depends(loaded_container)) -> Dict[str, Any]:
+    """Rule-based narrative summary + anomaly flags for the current filter scope (paste-ready for client updates)."""
+    return c.narrative.summary(f)
+
+
+@dashboard.get("/forecast")
+def dashboard_forecast(f: Filters = Depends(filters), c: Container = Depends(loaded_container),
+                       target_date: Optional[date] = Query(None, description="default: 14 days ahead"),
+                       remaining: Optional[int] = Query(None, ge=0, description="override the open-ticket count, e.g. a committed scope")) -> Dict[str, Any]:
+    """Monte-Carlo forecast from the last 8 weeks of throughput for the current scope."""
+    return c.forecast.forecast(f, target_date, remaining)
+
+
+@employees.get("/{name}/narrative", response_model=R.NarrativeOut)
+def employee_narrative(name: str, f: Filters = Depends(filters), c: Container = Depends(loaded_container)) -> Dict[str, Any]:
+    return c.narrative.summary(_with(f, employee=[name]), employee=name)
+
+
+@jira.get("/tickets", response_model=R.TicketsOut)
+def jira_tickets(f: Filters = Depends(filters), c: Container = Depends(loaded_container),
+                 page: int = Query(0, ge=0, description="0 = all"), page_size: int = Query(0, ge=0, le=1000),
+                 compact: bool = Query(True)) -> Dict[str, Any]:
+    return c.analytics.tickets_view(f, compact=compact, page=page, page_size=page_size)
 
 
 @jira.get("/tickets/{ticket_id}")
@@ -219,7 +242,10 @@ def dev_summary(f: Filters = Depends(filters), c: Container = Depends(loaded_con
     return {"period": ov["period"], "filters": ov["filters"], "kpis": ov["kpis"], "distribution": ch["dev_deployment"],
             "by_employee": ch["dev_by_employee"], "by_project": ch["dev_by_project"],
             "by_application": ch["dev_by_application"], "trend": ch["trend"],
-            "items": c.analytics.activities_view(f, 1, 5000)["items"]}
+            "items": c.analytics.activities_view(f, 1, 2000, deployment_only=True,
+                                                 columns=["activity_id", "report_date", "employee", "application", "jira_board",
+                                                          "ticket_id", "ticket_link", "work_type", "work_status", "dev_deployment",
+                                                          "dev_deployment_raw", "environment", "sprint"])["items"]}
 
 
 @deployment.get("/production/summary")
@@ -239,7 +265,7 @@ def deployment_trends(f: Filters = Depends(filters), c: Container = Depends(load
 
 
 # ---------------------------------------------------------------- dashboard
-@dashboard.get("/executive")
+@dashboard.get("/executive", response_model=R.Overview)
 def executive(f: Filters = Depends(filters), c: Container = Depends(loaded_container)) -> Dict[str, Any]:
     ov = c.analytics.overview(f)
     jira_summary = None
@@ -260,10 +286,10 @@ def executive(f: Filters = Depends(filters), c: Container = Depends(loaded_conta
     return {**ov, "data_quality": c.analytics.data_quality(c.analytics.resolve_filters(f))["summary"], "jira": jira_summary}
 
 
-@dashboard.get("/team")
+@dashboard.get("/team", response_model=R.Overview)
 def team(f: Filters = Depends(filters), c: Container = Depends(loaded_container)) -> Dict[str, Any]:
     ov = c.analytics.overview(f)
-    return {**ov, "tickets": c.analytics.tickets_view(f)["items"], "releases": c.analytics.releases_view(f)["items"]}
+    return {**ov, "tickets": c.analytics.tickets_view(f, compact=True)["items"], "releases": c.analytics.releases_view(f)["items"]}
 
 
 @dashboard.get("/employee")

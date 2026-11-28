@@ -42,12 +42,25 @@ class Container:
         self.secrets = SecretBox(settings.secret_key_path)
         self.email = EmailService(settings)
         self.auth = AuthService(settings, self.email, settings.auth_secret or self._derived_auth_secret(), box=self.secrets)
+        from app.services.sso_service import SsoService
+        self.sso = SsoService(settings, self.auth, settings.auth_secret or self._derived_auth_secret())
 
         self.normalizer = StatusNormalizer(settings.status_config_path, store=store("status_mapping", settings.status_config_path))
         self.store = InMemoryDataStore(self.normalizer)
         self.excel = ExcelService(settings, self.store, bus)
         self.analytics = AnalyticsEngine(self.store, self.normalizer, settings.default_period_days)
-        self.reports = ReportService(settings, self.analytics, bus)
+        self.reports = ReportService(settings, self.analytics, bus, db_factory=self.db)
+        from app.services.narrative_service import NarrativeService
+        self.narrative = NarrativeService(self.analytics)
+        from app.services.forecast_service import ForecastService
+        self.forecast = ForecastService(self.analytics)
+        self.reports.narrative, self.reports.forecast = self.narrative, self.forecast
+        from intelligence.hub import IntelligenceHub
+        self.intelligence = IntelligenceHub(settings, self.analytics, self.narrative, self.forecast)
+        from app.services.reconciliation_workflow import ReconciliationWorkflow
+        self.recon_workflow = ReconciliationWorkflow(self, workspace="real")
+        from app.services.schedule_service import ScheduleService
+        self.schedules = ScheduleService(self)
         self.jira_pool = JiraClientPool(settings.jira_email, settings.jira_api_token, settings.jira_timeout_seconds,
                                         settings.jira_cache_minutes)
         self.jira_boards = JiraBoardRegistry(settings.jira_boards_path, self.jira_pool, self.secrets,

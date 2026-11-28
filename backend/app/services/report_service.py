@@ -31,11 +31,14 @@ from reportlab.platypus import (
 
 from app.core.config import Settings
 from app.core.exceptions import NotFoundError, ValidationFailedError
+from app.core.logging import get_logger
 from app.events.event_bus import EventBus, Events
 from app.processors.status_normalizer import CATEGORY_META
 from app.services.analytics_service import AnalyticsEngine, category_series
 from app.services.filter_service import Filters
 from app.utils.text import slugify
+
+log = get_logger("reports")
 
 COLOR_HEX = {"green": "16A34A", "blue": "2563EB", "orange": "F97316", "amber": "EAB308", "pink": "DB2777", "red": "DC2626",
              "grey": "6B7280", "purple": "7C3AED", "teal": "0D9488", "cyan": "0891B2", "indigo": "4F46E5"}
@@ -102,14 +105,20 @@ def _fmt(v: Any) -> str:
 
 
 class ReportService:
-    def __init__(self, settings: Settings, engine: AnalyticsEngine, bus: EventBus) -> None:
+    def __init__(self, settings: Settings, engine: AnalyticsEngine, bus: EventBus, db_factory: Any = None,
+                 workspace: str = "real") -> None:
         self.settings = settings
         self.engine = engine
+        self.narrative = None  # set by the container: NarrativeService
+        self.forecast = None   # set by the container: ForecastService
         self.bus = bus
-        self._registry: Dict[str, Dict[str, Any]] = {}
+        self._registry: Dict[str, Dict[str, Any]] = {}  # fallback when no database session factory is supplied
+        self._db = db_factory
+        self._workspace = workspace
 
     # ------------------------------------------------------------------ public
-    def generate(self, report_type: str, fmt: str, filters: Filters, target: Optional[str] = None) -> Dict[str, Any]:
+    def generate(self, report_type: str, fmt: str, filters: Filters, target: Optional[str] = None,
+                 created_by: Optional[str] = None) -> Dict[str, Any]:
         if report_type not in REPORT_TYPES:
             raise ValidationFailedError(f"Unknown report type '{report_type}'", {"allowed": list(REPORT_TYPES)})
         fmt = fmt.lower()
@@ -130,24 +139,61 @@ class ReportService:
         path.write_bytes(content)
         info = {"report_id": report_id, "report_type": report_type, "format": fmt, "file_name": name,
                 "size_bytes": len(content), "created_at": datetime.now().isoformat(), "target": target,
-                "period": data["period"]["label"], "path": str(path)}
-        self._registry[report_id] = info
+                "period": data["period"]["label"], "path": str(path), "created_by": created_by}
+        if self._db is not None:
+            from app.db.models import GeneratedReport
+            with self._db() as db:
+                db.add(GeneratedReport(id=report_id, report_type=report_type, format=fmt, file_name=name, path=str(path),
+                                       size_bytes=len(content), target=target, period=data["period"]["label"],
+                                       filters=filters.to_dict(), created_by=created_by, workspace=self._workspace))
+                db.commit()
+        else:
+            self._registry[report_id] = info
         self._prune()
         self.bus.publish(Events.REPORT_GENERATED, report_id=report_id, report_type=report_type, format=fmt)
         return {k: v for k, v in info.items() if k != "path"}
 
     def get(self, report_id: str) -> Dict[str, Any]:
-        info = self._registry.get(report_id)
+        if self._db is not None:
+            from app.db.models import GeneratedReport
+            with self._db() as db:
+                row = db.get(GeneratedReport, report_id)
+                info = {**row.to_dict(), "path": row.path} if row and row.workspace == self._workspace else None
+        else:
+            info = self._registry.get(report_id)
         if not info or not Path(info["path"]).exists():
             raise NotFoundError("Report not found or expired")
         return info
 
-    def list(self) -> List[Dict[str, Any]]:
-        return [{k: v for k, v in i.items() if k != "path"} for i in sorted(self._registry.values(), key=lambda x: x["created_at"], reverse=True)]
+    def list(self, created_by: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Newest first. `created_by` limits the history to one user's reports (delivery managers)."""
+        if self._db is not None:
+            from sqlalchemy import select
+            from app.db.models import GeneratedReport
+            q = select(GeneratedReport).where(GeneratedReport.workspace == self._workspace)
+            if created_by:
+                q = q.where(GeneratedReport.created_by == created_by)
+            with self._db() as db:
+                rows = db.execute(q.order_by(GeneratedReport.created_at.desc()).limit(500)).scalars().all()
+            return [r.to_dict() for r in rows if Path(r.path).exists()]
+        items = sorted(self._registry.values(), key=lambda x: x["created_at"], reverse=True)
+        return [{k: v for k, v in i.items() if k != "path"} for i in items if not created_by or i.get("created_by") == created_by]
 
     def _prune(self) -> None:
+        keep = max(self.settings.report_retention, 1)
+        if self._db is not None:
+            from sqlalchemy import select
+            from app.db.models import GeneratedReport
+            with self._db() as db:
+                rows = db.execute(select(GeneratedReport).where(GeneratedReport.workspace == self._workspace)
+                                  .order_by(GeneratedReport.created_at.desc())).scalars().all()
+                for old in rows[keep:]:
+                    Path(old.path).unlink(missing_ok=True)
+                    db.delete(old)
+                db.commit()
+            return
         items = sorted(self._registry.values(), key=lambda x: x["created_at"], reverse=True)
-        for old in items[self.settings.report_retention:]:
+        for old in items[keep:]:
             Path(old["path"]).unlink(missing_ok=True)
             self._registry.pop(old["report_id"], None)
 
@@ -169,7 +215,16 @@ class ReportService:
         rels = self.engine.releases_view(f)["items"]
         tickets = self.engine.tickets_view(f)["items"]
         dq = self.engine.data_quality(self.engine.resolve_filters(f))
-        return {"overview": ov, "activities": acts, "releases": rels, "tickets": tickets, "quality": dq,
+        extra: Dict[str, Any] = {}
+        if report_type in ("management", "team", "project", "jira_board"):
+            try:
+                if self.narrative is not None:
+                    extra["narrative"] = self.narrative.summary(f)
+                if self.forecast is not None:
+                    extra["forecast"] = self.forecast.forecast(f)
+            except Exception:  # the report must never fail because of an optional section
+                log.exception("Narrative/forecast section skipped")
+        return {"overview": ov, "activities": acts, "releases": rels, "tickets": tickets, "quality": dq, **extra,
                 "period": ov["period"], "filters": ov["filters"], "generated_at": datetime.now().strftime("%d %b %Y %H:%M")}
 
     # ------------------------------------------------------------------ PDF
@@ -272,6 +327,31 @@ class ReportService:
                   (f"{100 * p['completed'] / p['unique_tickets']:.0f}%" if p["unique_tickets"] else "-")]
                  for p in sorted(ov["projects"], key=lambda x: -x["unique_tickets"])],
                 widths=[46, 14, 14, 16, 16, 14, 14, 14, 16, 16, 16, 16], highlight={6: "red", 3: "green"}))
+
+        if data.get("narrative"):
+            n = data["narrative"]
+            story.append(Spacer(1, 8))
+            story.append(self._section("Delivery narrative", f"Written from the figures above - {n['scope']}, {n['period']['label']}."))
+            for para in n["paragraphs"]:
+                st = self._styles()
+                story.append(Paragraph(para["text"], st["cell_b"] if para["kind"] == "headline" else st["body"]))
+                story.append(Spacer(1, 2))
+            flags = [fl for fl in n["flags"] if fl["severity"] in ("danger", "warning")]
+            if flags:
+                story.append(Paragraph("Watch: " + " ".join(fl["text"] for fl in flags[:5]), self._styles()["small"]))
+        if data.get("forecast") and data["forecast"].get("completion"):
+            fc = data["forecast"]
+            pcs = {x["p"]: x for x in fc["completion"]["percentiles"]}
+            bd = fc.get("by_date") or {}
+            bd_p = {x["p"]: x["completed"] for x in bd.get("percentiles", [])}
+            story.append(Spacer(1, 6))
+            story.append(self._section("Delivery forecast", f"Monte-Carlo ({fc['runs']:,} runs) over the last {fc['history']['weeks']} weeks of throughput "
+                                                            f"({fc['history']['completed']} completed, {fc['history']['avg_per_week']}/week) - {fc['confidence']} confidence."))
+            rows = [[f"{fc['remaining']} open tickets done by", pcs[50]["date"] or ">1 year", pcs[70]["date"] or ">1 year", pcs[85]["date"] or ">1 year", pcs[95]["date"] or ">1 year"]]
+            if bd:
+                rows.append([f"Completed by {bd['date']} (at least)", bd_p.get(50, "-"), bd_p.get(70, "-"), bd_p.get(85, "-"), bd_p.get(95, "-")])
+            story.append(self._grid(["", "50% confidence", "70%", "85%", "95%"], rows, widths=[70, 36, 36, 36, 36]))
+            story.append(Paragraph("Forecasts assume the team and scope stay as they are; they are a conversation aid, not a commitment.", self._styles()["small"]))
 
         if report_type in ("management", "team") and ov["insights"]:
             story.append(Spacer(1, 8))

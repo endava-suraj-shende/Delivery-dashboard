@@ -1,9 +1,10 @@
-"""Authentication endpoints (sign-up, verification, login, password management)."""
+﻿"""Authentication endpoints (sign-up, verification, login, password management)."""
 from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -12,6 +13,7 @@ from app.api.deps import container
 from app.db.base import get_db
 from app.db.models import ROLE_LABELS, User
 from app.services.container import Container
+from app.schemas import responses as R
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -51,7 +53,7 @@ class ChangePassword(BaseModel):
 
 
 def _set_cookie(resp: Response, c: Container, token: str) -> None:
-    resp.set_cookie(c.settings.cookie_name, token, httponly=True, samesite="lax", secure=c.settings.cookie_secure,
+    resp.set_cookie(c.settings.cookie_name, token, httponly=True, samesite="lax", secure=c.settings.cookie_secure_effective,
                     max_age=c.settings.session_hours * 3600, path="/")
 
 
@@ -59,7 +61,7 @@ def _clear_cookie(resp: Response, c: Container) -> None:
     resp.delete_cookie(c.settings.cookie_name, path="/")
 
 
-@router.get("/options")
+@router.get("/options", response_model=R.AuthOptions)
 def options(c: Container = Depends(container), db: Session = Depends(get_db)) -> Dict[str, Any]:
     """Public: roles that can be requested and whether e-mail delivery is configured."""
     pol = c.auth.access_policy(db)
@@ -67,7 +69,8 @@ def options(c: Container = Depends(container), db: Session = Depends(get_db)) ->
             "allowed_domains": [d["value"] for d in pol["domains"]],
             "email_enabled": c.email.enabled,
             "password_rules": "At least 10 characters with upper and lower case letters, a digit and a symbol.",
-            "code_roles": ["employee", "dm", "admin", "guest"], "guest_days": 5}
+            "code_roles": ["employee", "dm", "admin", "guest"], "guest_days": 5,
+            "sso": c.sso.public_info()}
 
 
 @router.post("/signup")
@@ -91,7 +94,7 @@ def verify_email(body: TokenOnly, c: Container = Depends(container), db: Session
     return out
 
 
-@router.post("/login")
+@router.post("/login", response_model=R.SessionOut)
 def login(body: Login, response: Response, c: Container = Depends(container), db: Session = Depends(get_db)) -> Dict[str, Any]:
     out = c.auth.login(db, body.email, body.password)
     db.commit()
@@ -99,6 +102,40 @@ def login(body: Login, response: Response, c: Container = Depends(container), db
     from app.db.models import User as U
     u = db.get(U, out["user"]["id"])
     return {"user": _with_boards(c, u) if u else out["user"]}
+
+
+SSO_STATE_COOKIE = "edd_sso"
+
+
+@router.get("/sso/login", include_in_schema=True, summary="Start single sign-on (redirects to the identity provider)")
+def sso_login(next: str = Query("/", max_length=200), c: Container = Depends(container)) -> RedirectResponse:
+    out = c.sso.begin(next)
+    resp = RedirectResponse(out["url"], status_code=302)
+    resp.set_cookie(SSO_STATE_COOKIE, out["cookie"], httponly=True, samesite="lax", secure=c.settings.cookie_secure_effective,
+                    max_age=600, path="/api/v1/auth/sso")
+    return resp
+
+
+@router.get("/sso/callback", include_in_schema=False)
+def sso_callback(request: Request, code: Optional[str] = None, state: Optional[str] = None, error: Optional[str] = None,
+                 error_description: Optional[str] = None, c: Container = Depends(container), db: Session = Depends(get_db)) -> RedirectResponse:
+    from urllib.parse import quote
+    front = c.settings.public_url.rstrip("/")
+    if error or not code:
+        return RedirectResponse(f"{front}/welcome?sso_error={quote(error_description or error or 'cancelled')}", status_code=302)
+    try:
+        out = c.sso.complete(db, code, state or "", request.cookies.get(SSO_STATE_COOKIE))
+        db.commit()
+    except Exception as e:  # noqa: BLE001 - surface the reason on the welcome page instead of a bare JSON error
+        db.rollback()
+        msg = getattr(e, "message", None) or str(e) or "Sign-in failed"
+        resp = RedirectResponse(f"{front}/welcome?sso_error={quote(msg)}", status_code=302)
+        resp.delete_cookie(SSO_STATE_COOKIE, path="/api/v1/auth/sso")
+        return resp
+    resp = RedirectResponse(f"{front}{out['next']}", status_code=302)
+    resp.delete_cookie(SSO_STATE_COOKIE, path="/api/v1/auth/sso")
+    _set_cookie(resp, c, out["token"])
+    return resp
 
 
 @router.post("/logout")
@@ -126,7 +163,7 @@ def _with_boards(c: Container, user: User) -> Dict[str, Any]:
     return d
 
 
-@router.get("/me")
+@router.get("/me", response_model=R.SessionOut)
 def me(user: Optional[User] = Depends(optional_user), c: Container = Depends(container)) -> Dict[str, Any]:
     return {"user": _with_boards(c, user) if user else None}
 
