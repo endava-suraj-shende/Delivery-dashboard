@@ -284,7 +284,90 @@ export interface AskResponse {
   grounding?: string
 }
 
+export type Rag = 'red' | 'amber' | 'green' | 'grey' | 'done'
+export interface Commitment {
+  kind: 'epic' | 'version' | 'sprint'
+  key: string
+  name: string
+  total: number
+  done: number
+  remaining: number
+  blocked: number
+  overdue_items: number
+  progress: number
+  due_date: string | null
+  days_left: number | null
+  probability: number | null
+  expected_finish: string | null
+  basis: string
+  rag: Rag
+  people: string[]
+  people_count: number
+  boards: string[]
+  tickets_open: string[]
+}
+export interface CommitmentsResponse {
+  items: Commitment[]
+  summary: { total: number; active: number; red: number; amber: number; green: number; grey: number; done: number; at_risk: number; due_next_14_days: number }
+  generated_at: string
+  method?: string
+}
+export interface Budget {
+  id?: string
+  scope_type: 'jira_board' | 'project'
+  scope_value: string
+  client: string | null
+  unit: 'hours' | 'money'
+  currency: string | null
+  budget_total: number
+  spent_to_date: number
+  weekly_burn: number | null
+  start_date: string | null
+  end_date: string | null
+  as_of: string | null
+  source: string
+  notes: string | null
+  updated_at?: string | null
+}
+export interface BudgetOutlook { remaining: number; used_share: number | null; weeks_left: number | null; exhaustion_date: string | null; over_budget: boolean }
+export interface Engagement {
+  name: string
+  key: string
+  projects: string[]
+  people: number
+  open: number
+  blocked: number
+  oldest_block_days: number
+  overdue: number
+  total: number
+  completed_4w: number
+  started_4w: number
+  deltas: { completed: number; completed_week: number; started: number; started_week: number; blocked_new: number }
+  commitments: { active: number; at_risk: number; next_due: string | null; top: { name: string; rag: Rag; due_date: string | null; probability: number | null }[] }
+  budget: (Budget & BudgetOutlook) | null
+  drivers: Record<string, number>
+  weights: Record<string, number>
+  score: number
+  band: 'red' | 'amber' | 'green'
+  reasons: string[]
+}
+export interface PortfolioResponse {
+  items: Engagement[]
+  summary: { engagements: number; green: number; amber: number; red: number; open: number; blocked: number; overdue: number; commitments_at_risk: number; people: number }
+  generated_at: string
+  weights: Record<string, number>
+  group_by?: string
+}
+export interface EngagementResponse { engagement: Engagement | null; commitments: CommitmentsResponse; generated_at: string }
+
 export const intelligenceApi = {
+  commitments: (qs: string) => api.get<CommitmentsResponse>(`/intelligence/commitments${q(qs)}`).then((r) => r.data),
+  portfolio: (qs: string) => api.get<PortfolioResponse>(`/intelligence/portfolio${q(qs)}`).then((r) => r.data),
+  engagement: (board: string, qs: string) => api.get<EngagementResponse>(`/intelligence/portfolio/${encodeURIComponent(board)}${q(qs)}`).then((r) => r.data),
+  budgets: () => api.get<{ items: Budget[]; psa_connected: boolean }>('/intelligence/budgets').then((r) => r.data),
+  saveBudget: (b: Omit<Budget, 'id' | 'source' | 'as_of' | 'updated_at'>) => api.put<Budget>('/intelligence/budgets', b).then((r) => r.data),
+  deleteBudget: (id: string) => api.delete<{ deleted: boolean }>(`/intelligence/budgets/${id}`).then((r) => r.data),
+  syncBudgets: () => api.post<{ synced: number; provider?: string; note?: string }>('/intelligence/budgets/sync').then((r) => r.data),
   status: () => api.get<IntelligenceStatus>('/intelligence/status').then((r) => r.data),
   risk: (qs: string, limit = 100) => api.get<RiskResponse>(`/intelligence/risk${q(qs, { limit })}`).then((r) => r.data),
   anomalies: (qs: string, groupBy: 'employee' | 'jira_board' = 'employee') =>
@@ -465,4 +548,8 @@ export const viewsApi = {
   create: (body: { name: string; path: string; query: string; shared: boolean }) => api.post<SavedView>('/views', body).then((r) => r.data),
   update: (id: string, body: Partial<{ name: string; shared: boolean; query: string }>) => api.patch<SavedView>(`/views/${id}`, body).then((r) => r.data),
   remove: (id: string) => api.delete(`/views/${id}`).then((r) => r.data),
+}
+
+export const publicApi = {
+  help: (question: string) => api.post<{ question: string; answer: string; links: { label: string; url: string }[]; source: string }>('/public/help', { question }).then((r) => r.data),
 }

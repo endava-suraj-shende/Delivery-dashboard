@@ -305,6 +305,7 @@ class JiraDataSource:
             updated = _ts(f.get("updated"))
             fix_versions = f.get("fixVersions") or []
             prod_required = "Yes" if fix_versions else None
+            epic = self._epic(f, fmap)
             last_comment = self._last_comment(f.get("comment"))
             description = adf_to_text(f.get("description"), limit=300)
             url = f"{cfg.base_url}/browse/{key}"
@@ -340,13 +341,13 @@ class JiraDataSource:
                     key, url, summary, issue_type, status, prod_required, environment, self._sprint_for_day(sprints, day), story_points, team,
                     application, last_comment if status == current_status else None, description, idx + 1, fix_versions,
                     is_current=(status == current_status and idx == len(transitions) - 1), updated=updated,
-                    components=all_components))
+                    components=all_components, epic=epic))
             # snapshot at last update if later than the last transition (assignee change, comment, etc.)
             if updated and transitions and updated.date() > transitions[-1][0].date():
                 emit(updated.date(), self._row(
                     key, url, summary, issue_type, current_status, prod_required, environment, self._sprint_for_day(sprints, updated.date()), story_points, team,
                     application, last_comment, description, len(transitions) + 1, fix_versions, is_current=True, updated=updated,
-                    components=all_components))
+                    components=all_components, epic=epic))
 
             # production releases
             for v in fix_versions:
@@ -419,7 +420,7 @@ class JiraDataSource:
              prod_required: Optional[str], environment: Optional[str], sprint: Optional[str], story_points: Any,
              team: Any, application: Optional[str], comment: Optional[str], description: Optional[str], seq: int,
              fix_versions: List[Dict[str, Any]], *, is_current: bool, updated: Optional[datetime],
-             components: Optional[List[str]] = None) -> Dict[str, Any]:
+             components: Optional[List[str]] = None, epic: Optional[tuple] = None) -> Dict[str, Any]:
         dev = self.normalizer.normalize("jira_dev_deployment", status)
         if fix_versions:
             released = any(v.get("released") for v in fix_versions)
@@ -448,9 +449,25 @@ class JiraDataSource:
             "prod_deployment": prod_raw, "environment": environment,
             "comments": " | ".join(notes) or None, "jira_current": is_current, "jira_seq": seq,
             "jira_updated": updated.isoformat() if updated else None, "project": team, "sprint": sprint, "story_points": sp_val,
+            "epic": epic[0] if epic else None, "epic_key": epic[1] if epic else None,
+            "fix_version": fix_versions[0].get("name") if fix_versions else None,
+            "fix_version_date": (fix_versions[0].get("releaseDate") or None) if fix_versions else None,
         }
 
     # ------------------------------------------------------------------ helpers
+    @classmethod
+    def _epic(cls, f: Dict[str, Any], fmap: Dict[str, Any]) -> Optional[tuple]:
+        """(epic summary, epic key) from the parent issue or the legacy Epic Link / Epic Name fields."""
+        parent = f.get("parent") or {}
+        pf = parent.get("fields") or {}
+        if (pf.get("issuetype") or {}).get("name", "").lower() == "epic" and pf.get("summary"):
+            return clean_text(pf["summary"]), parent.get("key")
+        name = cls._field_value(f, fmap.get("epic_name"))
+        link = cls._first_raw(f, fmap.get("epic_link"))
+        if name or link:
+            return (name or str(link)), (str(link) if link else None)
+        return None
+
     @staticmethod
     def _first_raw(f: Dict[str, Any], fids: Optional[List[str]]) -> Any:
         for fid in fids or []:

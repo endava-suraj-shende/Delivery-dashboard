@@ -55,8 +55,12 @@ class Container:
         from app.services.forecast_service import ForecastService
         self.forecast = ForecastService(self.analytics)
         self.reports.narrative, self.reports.forecast = self.narrative, self.forecast
+        from app.services.budget_service import BudgetService, GenericJsonConnector
+        psa = GenericJsonConnector(settings.psa_url, settings.psa_token or None) if getattr(settings, "psa_url", "") else None
+        self.budgets = BudgetService(self.db, psa)
         from intelligence.hub import IntelligenceHub
-        self.intelligence = IntelligenceHub(settings, self.analytics, self.narrative, self.forecast)
+        self.intelligence = IntelligenceHub(settings, self.analytics, self.narrative, self.forecast,
+                                            sprint_catalogue=lambda: list(self.jira_source.stats.sprints or []), budgets=self.budgets)
         from app.services.reconciliation_workflow import ReconciliationWorkflow
         self.recon_workflow = ReconciliationWorkflow(self, workspace="real")
         from app.services.schedule_service import ScheduleService

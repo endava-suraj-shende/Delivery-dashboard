@@ -272,6 +272,10 @@ The `intelligence/` package adds a machine-learning layer on top of the same ana
 | **Anomaly detection** | Weekly series (completed, started, blocked, status updates) per team / person / board compared with their own last 10 weeks using robust z-scores (median / MAD, threshold 2.5). | Anomalies tab · `GET /intelligence/anomalies` |
 | **Recommendations** | Reviewable actions derived from risk and load: focus list, long-blocked escalations, rebalancing from overloaded to light team-mates, due-soon risks, data hygiene (unassigned work). | Recommendations tab · `GET /intelligence/recommendations` |
 | **Ask** | A question is parsed into a *filter spec* (rules, or an LLM when configured), validated against the known people/boards/sprints, and answered by the engine — never free-form text from a model. The current page filters are the baseline. | Ask tab · `POST /intelligence/ask` |
+| **Commitments** | Epics, fix versions (with a release date) and open sprints become client commitments automatically: scope, progress, blockers, due date, **probability of landing on time** (bootstrap over the commitment's own completions, else the board's pace x its focus share) and RAG. | Delivery ? Commitments ? engagement page ? `GET /intelligence/commitments` |
+| **Portfolio & engagement health** | Every engagement (board) with an explainable 0-100 health score from five drivers - flow in vs out, blockers, timeliness, commitments at risk, budget burn - plus week-over-week deltas. Directors and DMs land here. | Portfolio ? `/engagements/{board}` ? `GET /intelligence/portfolio` |
+| **Budgets / PSA bridge** | Budget, spent and weekly burn per engagement (manual, CSV import, or pulled from any PSA via `EDD_PSA_URL`) ? budget-exhaustion date shown next to the forecast finish and fed into the health score. | Engagement page ? `/intelligence/budgets` |
+| **Security guardrails** | The assistant refuses questions about keys, tokens, passwords, connection strings, environment or configuration; every answer, narrative and LLM prompt is scrubbed of anything that looks like a credential; a client-safe mode removes names and e-mails. | `intelligence/guardrails.py` |
 | **Narrative polish** | With a language model configured, the rule-based narrative is rewritten into a client-ready paragraph; the facts are supplied by the engine. | `GET /intelligence/narrative` |
 
 **Optional language model.** Set `EDD_LLM_PROVIDER=azure_openai` or `openai_compatible` plus endpoint, key and model (see `.env.example`). Only aggregate figures and dimension names are sent unless `EDD_LLM_SEND_DETAILS=1`. Every feature works without it.
@@ -457,7 +461,8 @@ All endpoints live under `/api/v1` and are documented interactively at `/docs`. 
 | `reports` | `types`, `generate`, `employee`, `team`, `project`, `management`, `download/{id}`, `schedules` (CRUD, `preview`, `send-now`) | DM / admin |
 | `config` | `status` (GET/PUT, `mapping`, `reset`), `app` | superuser |
 | `views` | saved views: list / create / update (share) / delete | signed-in |
-| `intelligence` | `status`, `risk`, `anomalies`, `recommendations`, `ask` (POST), `narrative`, `retrain` (POST) | viewers |
+| `intelligence` | `status`, `risk`, `anomalies`, `recommendations`, `commitments`, `portfolio`, `portfolio/{board}`, `ask` (POST), `narrative`, `retrain` (POST); `budgets` (GET/PUT/DELETE, `import` CSV, `sync`) for managers | viewers / managers |
+| `public` | `help` (POST) - visitor assistant on the home page; curated FAQ, no data access, rate-limited | public |
 | `search`, `meta` | global search, `dimensions`, `presets` | viewers |
 
 Query parameters: `start_date`, `end_date`, `preset`, `employee`, `project`, `application`, `jira_board`, `sprint`, `status`, `work_type`, `dev_deployment`, `prod_deployment`, `prod_required`, `ticket`, `search` (list parameters may repeat).

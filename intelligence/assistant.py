@@ -14,6 +14,7 @@ import re
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
+from intelligence.guardrails import REFUSAL, is_sensitive_request, redact_secrets
 from intelligence.llm import LLMProvider
 from app.services.analytics_service import AnalyticsEngine
 from app.services.filter_service import Filters, preset_range
@@ -111,13 +112,16 @@ class Assistant:
         q = (question or "").strip()
         if not q:
             return {"answer": "Ask something like 'what is blocked for Priya this week?' or 'when will Phoenix finish?'", "spec": None}
+        if is_sensitive_request(q):
+            return {"question": q, "spec": {"intent": "refused", "parser": "guardrail", "status": [], "employee": [], "project": [], "jira_board": [], "sprint": [], "preset": None},
+                    "filters": base.to_dict(), "answer": REFUSAL, "data": None, "links": [], "grounding": "Request refused by security guardrail."}
         dims = self._dimensions(base)
         spec = self.parse_llm(q, dims) if self.llm.enabled else None
         if spec is None:
             spec = self.parse_rules(q, base, dims)
         f = self._filters(spec, base)
         answer, data, links = self._answer(spec["intent"], f, q)
-        return {"question": q, "spec": spec, "filters": f.to_dict(), "answer": answer, "data": data, "links": links,
+        return {"question": redact_secrets(q), "spec": spec, "filters": f.to_dict(), "answer": redact_secrets(answer), "data": data, "links": links,
                 "grounding": "Figures computed by the analytics engine for the filter shown; the language model (if any) only interpreted the question."}
 
     def _filters(self, spec: Dict[str, Any], base: Filters) -> Filters:

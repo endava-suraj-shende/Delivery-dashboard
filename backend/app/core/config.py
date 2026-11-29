@@ -99,6 +99,9 @@ class Settings(BaseSettings):
     llm_api_version: str = "2024-10-21"
     llm_timeout_seconds: int = 30
     llm_send_details: bool = False    # allow ticket summaries/comments to be sent to the model (default: facts only)
+    # EDD_PSA_URL: optional PSA bridge - a URL returning {"items": [budget records]} (see budget_service.GenericJsonConnector)
+    psa_url: str = ""
+    psa_token: str = ""
     # Perimeter hardening
     csrf_protection: bool = True
     rate_limit_auth_per_minute: int = 30      # per client IP (login: per IP+account) on /auth/login, /auth/signup, /auth/forgot-password

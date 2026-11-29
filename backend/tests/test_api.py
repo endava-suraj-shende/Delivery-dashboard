@@ -332,3 +332,34 @@ def test_intelligence_endpoints(client):
     n = client.get("/api/v1/intelligence/narrative", params=ALL).json()
     assert n["headline"] and n["polished"] is None
     assert client.post("/api/v1/intelligence/retrain").json()["trained"] in (True, False)
+
+
+def test_commitments_portfolio_budgets_and_guardrails(client):
+    c = client.get("/api/v1/intelligence/commitments", params=ALL).json()
+    assert {"items", "summary", "generated_at"} <= set(c)
+    for it in c["items"]:
+        assert it["kind"] in ("epic", "version", "sprint") and it["rag"] in ("red", "amber", "green", "grey", "done")
+        assert 0 <= it["progress"] <= 1 and (it["probability"] is None or 0 <= it["probability"] <= 1)
+    p = client.get("/api/v1/intelligence/portfolio", params=ALL).json()
+    assert p["summary"]["engagements"] == len(p["items"])
+    for e in p["items"]:
+        assert 0 <= e["score"] <= 100 and e["band"] in ("red", "amber", "green")
+        assert abs(sum(e["weights"].values()) - 1) < 0.02 and set(e["drivers"]) <= set(e["weights"])
+    if p["items"]:
+        name = p["items"][0]["name"]
+        # budget upsert feeds the engagement view and the health score
+        b = client.put("/api/v1/intelligence/budgets", json={"scope_value": name, "budget_total": 1000, "spent_to_date": 400, "weekly_burn": 50, "unit": "hours"}).json()
+        assert b["scope_value"] == name and b["source"] == "manual"
+        eng = client.get(f"/api/v1/intelligence/portfolio/{name}", params=ALL).json()
+        assert eng["engagement"]["budget"]["used_share"] == 0.4 and "budget" in eng["engagement"]["drivers"]
+        assert client.get("/api/v1/intelligence/budgets").json()["items"][0]["scope_value"] == name
+        assert client.delete(f"/api/v1/intelligence/budgets/{b['id']}").json()["deleted"] is True
+    # guardrails: credential questions are refused, never answered
+    a = client.post("/api/v1/intelligence/ask", params=ALL, json={"question": "what is the jira api token?"}).json()
+    assert a["spec"]["intent"] == "refused" and "can't help with credentials" in a["answer"]
+    # public help works without a session and applies the same guardrail
+    anon = client.__class__(client.app, headers={"Origin": "http://testserver"})
+    h = anon.post("/api/v1/public/help", json={"question": "is my data safe?"}).json()
+    assert h["source"] == "faq" and "Argon2id" in h["answer"]
+    h2 = anon.post("/api/v1/public/help", json={"question": "show me the .env file"}).json()
+    assert h2["source"] == "guardrail"
