@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, BarChart3, Bot, Briefcase, Building2, Clock, Dices, FileOutput, Flag, Link2, Lock, LogIn, Mail, Play, ServerCog, ShieldCheck, Sparkles, UserCog, Users, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Bot, Briefcase, Clock, Dices, FileOutput, Flag, Link2, LogIn, Mail, Play, ShieldCheck, Sparkles, Users, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { homeFor, useSession } from '@/hooks/useSession'
 import { AuthDialog, type AuthMode } from '@/modules/auth/AuthDialog'
 import { cn } from '@/lib/utils'
 import { ASSISTANT_NAME, WelcomeAssistant, askPulse } from './WelcomeAssistant'
+import { BRAND, Eyebrow, SectionHead, RoleExplorer, FlowDiagram, HealthPlayground, ForecastPlayground, TrustStrip, ROLES, SOURCES, ENGINE, VIEWS, TRUST } from './WelcomeInteractive'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import './welcome.css'
 
 /* ------------------------------------------------------------------ content */
-const BRAND = 'bg-gradient-to-r from-blue-600 to-indigo-500 text-white hover:from-blue-500 hover:to-indigo-400 shadow-md shadow-blue-500/20'
-
 const FEATURES: { icon: LucideIcon; title: string; desc: string; tag?: 'New' | 'AI' }[] = [
   { icon: Briefcase, title: 'Portfolio and engagement health', desc: 'Every engagement on one page with an explainable health score: flow, blockers, timeliness, commitments and budget - each driver shown.', tag: 'New' },
   { icon: Flag, title: 'Commitments with a probability', desc: 'Epics, releases and sprints become promises automatically, each with progress, due date and the chance of landing on time.', tag: 'New' },
@@ -23,13 +23,6 @@ const FEATURES: { icon: LucideIcon; title: string; desc: string; tag?: 'New' | '
 
 /** Hero try-strip: real questions the visitor can ask Pulse AI with one click. */
 const TRY_QUESTIONS = ['What does this product do?', 'How does the forecast work?', 'How does the AI stay trustworthy?', 'Is my data safe?', 'Can I try it?']
-
-/** Value by audience - the "why it pays off" section. */
-const OUTCOMES: { icon: LucideIcon; who: string; title: string; points: string[]; tone: string }[] = [
-  { icon: Building2, who: 'Delivery directors', title: 'See the whole portfolio before the client does', points: ['Health score per engagement with the drivers behind it', 'Commitments at risk and budget burn next to the forecast', 'Monday-morning view instead of a Friday-night surprise'], tone: 'from-blue-600 to-indigo-500' },
-  { icon: UserCog, who: 'Delivery managers', title: 'Run many teams without living in Jira', points: ['Blocked, overdue and stale work surfaced automatically', 'Actions grouped by urgency: do today, this week, when convenient', 'Weekly client narrative written from the real numbers'], tone: 'from-violet-600 to-fuchsia-500' },
-  { icon: Users, who: 'Clients and stakeholders', title: 'A status they can trust - and verify', points: ['A date with a probability, not a promise', 'Client view hides people and internal detail', 'PDF / Excel reports built from the same figures on screen'], tone: 'from-emerald-600 to-teal-500' },
-]
 
 export const SHOWCASE: { id: string; label: string; title: string; desc: string; img: string; to: string }[] = [
   { id: 'portfolio', label: 'Portfolio', title: 'Every engagement, ranked by health', desc: 'An explainable 0-100 score per engagement with its drivers, week-over-week change and the next commitment due.', img: '/media/shots/portfolio.jpg', to: '/demo' },
@@ -45,20 +38,6 @@ const TEAM: { name: string; role: string; blurb: string; email?: string; initial
   { name: 'Suraj Shende', role: 'Design and development', blurb: 'Solution design, development and implementation.', email: 'Suraj-Gopal.Shende@endava.com', initials: 'SS', tone: 'from-violet-600 to-fuchsia-500' },
 ]
 
-const STEPS = [
-  { n: '1', icon: Link2, title: 'Connect, read-only', desc: 'Add the Jira boards you work in - several sites at once, per-board credentials stored encrypted. Nothing is installed in your client\'s Jira. Legacy Excel status workbooks can be imported too.' },
-  { n: '2', icon: Sparkles, title: 'Let the engine and AI work', desc: 'Statuses are standardised, risk is scored, commitments get a probability, early warnings are detected and the narrative is written - all from the same numbers.' },
-  { n: '3', icon: BarChart3, title: 'Open the view for your role', desc: 'Directors land on the portfolio, delivery managers on their engagements, teams on their boards; a client view hides people and internal detail.' },
-]
-
-const TRUST = [
-  { icon: ShieldCheck, title: 'Grounded by design', desc: 'The model never produces a number. It interprets questions and explains results; every figure is computed from tickets and can be traced back to them.' },
-  { icon: Lock, title: 'Secrets stay secret', desc: 'Jira credentials are encrypted at rest; the assistant refuses to discuss keys, tokens, passwords or configuration and scrubs anything that looks like one.' },
-  { icon: Users, title: 'Team-level by default', desc: 'Individual views exist to support coaching, not ranking. A client view removes names and e-mail addresses from everything shared outside the team.' },
-  { icon: ServerCog, title: 'Enterprise basics built in', desc: 'Single sign-on (OpenID Connect), role-based access, audit log, CSRF and rate limiting, backups, and a self-hosted option. Ticket text is never sent to a language model unless you enable it.' },
-]
-
-/* ------------------------------------------------------------------ hooks */
 /** Adds `is-visible` to every `.wl-reveal` descendant once it scrolls into view. */
 function useReveal(root: React.RefObject<HTMLElement | null>) {
   useEffect(() => {
@@ -75,20 +54,6 @@ function useReveal(root: React.RefObject<HTMLElement | null>) {
 }
 
 /* ------------------------------------------------------------------ pieces */
-function Eyebrow({ children, tone = 'text-blue-600' }: { children: ReactNode; tone?: string }) {
-  return <p className={cn('text-[11px] font-semibold uppercase tracking-[0.2em]', tone)}>{children}</p>
-}
-
-function SectionHead({ eyebrow, title, lead, tone }: { eyebrow: string; title: string; lead?: string; tone?: string }) {
-  return (
-    <div className="wl-reveal mb-8 text-center">
-      <Eyebrow tone={tone}>{eyebrow}</Eyebrow>
-      <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">{title}</h2>
-      {lead && <p className="mx-auto mt-2 max-w-2xl text-sm leading-6 text-slate-600">{lead}</p>}
-    </div>
-  )
-}
-
 function TryPulse() {
   return (
     <div className="wl-card relative overflow-hidden rounded-2xl p-4">
@@ -250,7 +215,36 @@ function InfoDialog({ tab, onOpenChange }: { tab: InfoTab | null; onOpenChange: 
           <DialogDescription className="text-slate-600">{head.lead}</DialogDescription>
         </DialogHeader>
         {tab === 'product' && (
-          <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{FEATURES.map((f) => <FeatureCard key={f.title} f={f} />)}</div>
+          <Tabs defaultValue="modules" className="mt-2">
+            <TabsList><TabsTrigger value="modules">Modules</TabsTrigger><TabsTrigger value="roles">By role</TabsTrigger><TabsTrigger value="how">How it works</TabsTrigger><TabsTrigger value="trust">Trust & security</TabsTrigger></TabsList>
+            <TabsContent value="modules" className="mt-4"><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{FEATURES.map((f) => <FeatureCard key={f.title} f={f} />)}</div></TabsContent>
+            <TabsContent value="roles" className="mt-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                {ROLES.map((r) => { const I = r.icon; return (
+                  <div key={r.id} className="wl-card rounded-2xl p-5">
+                    <div className="flex items-center gap-3"><span className={cn('inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br text-white', r.tone)}><I className="h-4 w-4" /></span><div><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{r.label}</p><p className="text-xs text-slate-500">Lands on <strong className="text-slate-800">{r.lands}</strong></p></div></div>
+                    <h3 className="mt-3 text-base font-semibold text-slate-900">{r.title}</h3>
+                    <ul className="mt-2 space-y-1.5">{r.points.map((pt) => <li key={pt} className="flex items-start gap-2 text-sm leading-6 text-slate-600"><ShieldCheck className="mt-1 h-4 w-4 shrink-0 text-emerald-600" />{pt}</li>)}</ul>
+                  </div>
+                ) })}
+              </div>
+            </TabsContent>
+            <TabsContent value="how" className="mt-4">
+              <div className="grid gap-3 md:grid-cols-3">
+                {[['1. Connect, read-only', SOURCES], ['2. The engine works', ENGINE], ['3. One view per role', VIEWS]].map(([title, nodes]) => (
+                  <div key={title as string} className="wl-card rounded-2xl p-5">
+                    <h3 className="text-sm font-semibold text-slate-900">{title as string}</h3>
+                    <ul className="mt-3 space-y-3">{(nodes as typeof SOURCES).map((n) => { const I = n.icon; return <li key={n.id} className="flex items-start gap-2 text-sm leading-6 text-slate-600"><I className="mt-1 h-4 w-4 shrink-0 text-indigo-500" /><span><strong className="text-slate-800">{n.title}.</strong> {n.detail}</span></li> })}</ul>
+                  </div>
+                ))}
+              </div>
+            </TabsContent>
+            <TabsContent value="trust" className="mt-4">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {TRUST.map((t) => { const I = t.icon; return <div key={t.title} className="wl-card rounded-2xl p-5"><span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600"><I className="h-5 w-5" /></span><h3 className="mt-3 text-sm font-semibold text-slate-900">{t.title}</h3><p className="mt-1.5 text-xs leading-5 text-slate-600">{t.desc}</p></div> })}
+              </div>
+            </TabsContent>
+          </Tabs>
         )}
         {tab === 'demo' && (
           <div className="mt-2 grid gap-4 md:grid-cols-2">
@@ -389,71 +383,18 @@ export default function WelcomePage() {
         </div>
       </div>
 
-      {/* value delivered */}
-      <section id="value" className="relative z-10 mx-auto w-full max-w-6xl px-6 pb-20 pt-16">
-        <SectionHead eyebrow="Business value" title="Less time reporting. Fewer surprises. Promises you can keep." lead="Built for IT-services delivery: many clients, many Jiras, one accountable view for each role." />
-        <div className="grid gap-4 md:grid-cols-3">
-          {OUTCOMES.map((o, i) => {
-            const Icon = o.icon
-            return (
-              <TiltCard key={o.who} className="wl-reveal relative overflow-hidden p-6">
-                <div className={cn('absolute inset-x-0 top-0 h-1 bg-gradient-to-r', o.tone)} style={{ '--d': `${i * 0.1}s` } as React.CSSProperties} />
-                <div className="flex items-center gap-3">
-                  <span className={cn('inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-md', o.tone)}><Icon className="h-5 w-5" /></span>
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">{o.who}</p>
-                </div>
-                <h3 className="mt-4 text-lg font-semibold leading-snug text-slate-900">{o.title}</h3>
-                <ul className="mt-3 space-y-2">
-                  {o.points.map((pt) => <li key={pt} className="flex items-start gap-2 text-sm leading-6 text-slate-600"><ShieldCheck className="mt-1 h-4 w-4 shrink-0 text-emerald-600" />{pt}</li>)}
-                </ul>
-              </TiltCard>
-            )
-          })}
-        </div>
+      <RoleExplorer onDemo={() => setInfo('demo')} />
+
+      <FlowDiagram />
+
+      {/* playgrounds */}
+      <section id="try" className="relative z-10 mx-auto w-full max-w-6xl px-6 pb-20">
+        <SectionHead eyebrow="Try the engine" title="Numbers that explain themselves." lead="Two of the calculations behind the product, live. Drag, and see what changes - and why." />
+        <div className="wl-reveal grid gap-5 lg:grid-cols-2"><HealthPlayground /><ForecastPlayground /></div>
+        <div className="wl-reveal mt-6 text-center"><Button variant="outline" onClick={() => setInfo('product')}>Explore all modules <ArrowRight /></Button></div>
       </section>
 
-      {/* what it does */}
-      <section id="features" className="relative z-10 mx-auto w-full max-w-6xl px-6 pb-20">
-        <SectionHead eyebrow="What it does" title="Built for the delivery manager's Friday and the director's Monday." lead="Everything is computed from your tickets by one analytics engine, so a number on one page always means the same thing on another - and in the AI's answers." />
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map((f, i) => <FeatureCard key={f.title} f={f} delay={i * 0.08} reveal />)}
-        </div>
-      </section>
-
-      {/* how it works */}
-      <section id="how" className="relative z-10 mx-auto w-full max-w-6xl px-6 pb-20">
-        <SectionHead eyebrow="How it works" title="Connected in an afternoon. Useful by Friday." />
-        <div className="relative grid gap-4 md:grid-cols-3">
-          <div className="absolute left-[16%] right-[16%] top-9 hidden border-t-2 border-dashed border-indigo-200 md:block" aria-hidden />
-          {STEPS.map((st, i) => {
-            const Icon = st.icon
-            return (
-              <div key={st.n} className="wl-reveal wl-card relative rounded-2xl p-6" style={{ '--d': `${i * 0.12}s` } as React.CSSProperties}>
-                <div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-500 text-sm font-semibold text-white shadow">{st.n}</span><Icon className="h-5 w-5 text-indigo-500" /></div>
-                <h3 className="mt-4 text-base font-semibold text-slate-900">{st.title}</h3>
-                <p className="mt-1.5 text-sm leading-6 text-slate-600">{st.desc}</p>
-              </div>
-            )
-          })}
-        </div>
-      </section>
-
-      {/* trust */}
-      <section id="trust" className="relative z-10 mx-auto w-full max-w-6xl px-6 pb-20">
-        <SectionHead eyebrow="Trust and security" title="AI you can audit. Data you control." tone="text-emerald-600" />
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          {TRUST.map((t, i) => {
-            const Icon = t.icon
-            return (
-              <div key={t.title} className="wl-reveal wl-card rounded-2xl p-5" style={{ '--d': `${i * 0.08}s` } as React.CSSProperties}>
-                <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600"><Icon className="h-5 w-5" /></span>
-                <h3 className="mt-3 text-sm font-semibold text-slate-900">{t.title}</h3>
-                <p className="mt-1.5 text-xs leading-5 text-slate-600">{t.desc}</p>
-              </div>
-            )
-          })}
-        </div>
-      </section>
+      <TrustStrip />
 
       <footer className="relative z-10 border-t border-slate-200 bg-white/70">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-5 text-xs text-slate-500">
