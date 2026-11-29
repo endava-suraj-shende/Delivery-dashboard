@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+﻿import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, Bot, Briefcase, Clock, Dices, FileOutput, Flag, Link2, LogIn, Mail, Play, ShieldCheck, Sparkles, Users, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Bot, Briefcase, Clock, Dices, FileOutput, Flag, Link2, LogIn, Play, ShieldCheck, Sparkles, Users, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { homeFor, useSession } from '@/hooks/useSession'
@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { ASSISTANT_NAME, WelcomeAssistant, askPulse } from './WelcomeAssistant'
 import { BRAND, Eyebrow, SectionHead, RoleExplorer, FlowDiagram, HealthPlayground, ForecastPlayground, TrustStrip, ROLES, SOURCES, ENGINE, VIEWS, TRUST } from './WelcomeInteractive'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { TeamDirectory } from './WelcomeTeam'
 import './welcome.css'
 
 /* ------------------------------------------------------------------ content */
@@ -30,12 +31,6 @@ export const SHOWCASE: { id: string; label: string; title: string; desc: string;
   { id: 'insights', label: 'AI Insights', title: 'Risk that explains itself', desc: 'Slip-risk per ticket with its factors, early warnings against each series\' own normal and actions grouped by urgency.', img: '/media/shots/insights.jpg', to: '/demo' },
   { id: 'assistant', label: 'AI Assistant', title: 'Ask in plain language', desc: 'Every answer is computed by the analytics engine and links back to the tickets - nothing is invented.', img: '/media/shots/assistant.jpg', to: '/demo' },
   { id: 'forecast', label: 'Forecast', title: 'A date you can defend', desc: 'A likely date, a safe bet and the chance of finishing by any target, from your real throughput.', img: '/media/shots/forecast.jpg', to: '/demo' },
-]
-
-/** Team behind the product - add a member here and the Team section renders it. */
-const TEAM: { name: string; role: string; blurb: string; email?: string; initials: string; tone: string }[] = [
-  { name: 'Gangadhar Ambati', role: 'Project guidance and leadership', blurb: 'Guidance, direction and continuous support in shaping this initiative.', email: 'Gangadhar.Ambati@endava.com', initials: 'GA', tone: 'from-blue-600 to-indigo-500' },
-  { name: 'Suraj Shende', role: 'Design and development', blurb: 'Solution design, development and implementation.', email: 'Suraj-Gopal.Shende@endava.com', initials: 'SS', tone: 'from-violet-600 to-fuchsia-500' },
 ]
 
 /** Adds `is-visible` to every `.wl-reveal` descendant once it scrolls into view. */
@@ -204,11 +199,11 @@ function InfoDialog({ tab, onOpenChange }: { tab: InfoTab | null; onOpenChange: 
   const head = {
     product: { eyebrow: 'Product', title: 'Everything a delivery leader asks for, answered.', lead: "Each module is built on the same standardised statuses and the same analytics engine, so a number on one page always means the same thing on another - and in the AI's answers." },
     demo: { eyebrow: 'Demo', title: 'See it for yourself.', lead: 'Two ways to explore the product on realistic synthetic data - no account needed.' },
-    team: { eyebrow: 'Team', title: 'The people behind the product.', lead: 'Conceptualised and built at Endava with the guidance, direction and encouragement of:' },
+    team: { eyebrow: 'Team', title: 'The people behind the product.', lead: 'Eight people, one conviction: delivery data should explain itself. Select a name to meet them.' },
   }[tab ?? 'product']
   return (
     <Dialog open={tab !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-[960px]">
+      <DialogContent className={cn('max-h-[88vh] overflow-y-auto', tab === 'team' ? 'sm:max-w-[1140px]' : 'sm:max-w-[960px]')}>
         <DialogHeader>
           <Eyebrow>{head.eyebrow}</Eyebrow>
           <DialogTitle className="text-2xl font-semibold text-slate-900">{head.title}</DialogTitle>
@@ -273,21 +268,7 @@ function InfoDialog({ tab, onOpenChange }: { tab: InfoTab | null; onOpenChange: 
             </button>
           </div>
         )}
-        {tab === 'team' && (
-          <div className="mt-2 grid gap-4 sm:grid-cols-2">
-            {TEAM.map((m) => (
-              <div key={m.name} className="wl-card relative overflow-hidden rounded-2xl p-5">
-                <div className="absolute -right-14 -top-14 h-40 w-40 rounded-full bg-indigo-100/70 blur-2xl" />
-                <div className="relative flex items-center gap-4">
-                  <span className={cn('flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-lg font-bold text-white shadow-lg', m.tone)}>{m.initials}</span>
-                  <div className="min-w-0"><h3 className="truncate text-lg font-semibold text-slate-900">{m.name}</h3><p className="text-xs font-medium uppercase tracking-wide text-indigo-600">{m.role}</p></div>
-                </div>
-                <p className="relative mt-3 text-sm leading-6 text-slate-600">{m.blurb}</p>
-                {m.email && <a href={`mailto:${m.email}`} className="relative mt-3 inline-flex max-w-full items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 transition hover:border-indigo-400 hover:text-indigo-700"><Mail className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{m.email}</span></a>}
-              </div>
-            ))}
-          </div>
-        )}
+        {tab === 'team' && <TeamDirectory />}
       </DialogContent>
     </Dialog>
   )

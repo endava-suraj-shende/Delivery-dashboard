@@ -158,6 +158,11 @@
 .wl-range::-webkit-slider-thumb:hover { transform: scale(1.15); }
 .wl-range::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 2px solid #4f46e5; cursor: pointer; }
 
+/* team 3D cards: light sheen that follows the cursor */
+.wl-team-card { transform-style: preserve-3d; }
+.wl-team-card::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.25s; background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 50%), rgba(99, 102, 241, 0.14), transparent 60%); }
+.wl-team-card:hover::after { opacity: 1; }
+
 /* showcase frame */
 .wl-frame { border-radius: 18px; border: 1px solid rgba(15, 23, 42, 0.08); background: #fff; box-shadow: 0 30px 80px -30px rgba(30, 41, 59, 0.45); overflow: hidden; }
 .wl-frame-bar { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; background: #f1f5f9; border-bottom: 1px solid rgba(15, 23, 42, 0.06); }
