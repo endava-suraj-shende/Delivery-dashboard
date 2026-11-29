@@ -183,7 +183,7 @@ function Scene() {
           <div className="flex -space-x-2">
             {['bg-blue-500', 'bg-emerald-500', 'bg-violet-500', 'bg-amber-500'].map((c) => <span key={c} className={cn('h-6 w-6 rounded-full border-2 border-white', c)} />)}
           </div>
-          <div><p className="text-[11px] font-medium leading-tight text-slate-900">181 people</p><p className="text-[9px] text-slate-500">10 boards, 12 projects</p></div>
+          <div><p className="text-[11px] font-medium leading-tight text-slate-900">181 people</p><p className="text-[9px] text-slate-500">10 boards ? Jira + Azure DevOps</p></div>
         </div>
       </div>
     </div>
@@ -341,10 +341,10 @@ export default function WelcomePage() {
               Every engagement, every promise,<br /><span className="wl-gradient-text">a date you can defend</span>.
             </h1>
             <p className="wl-fade-up mt-6 max-w-xl text-lg leading-8 text-slate-600" style={{ '--d': '0.2s' } as React.CSSProperties}>
-              Connect the Jira boards you work in - including your clients' - and get one view of delivery health, commitments with a probability of landing, early warnings and a client-ready weekly summary. No spreadsheets, no numbers to argue about.
+              Connect the trackers you work in - Jira, Azure DevOps, GitHub or any export, including your clients' - and get one view of delivery health, commitments with a probability of landing, early warnings and a client-ready weekly summary. No spreadsheets, no numbers to argue about.
             </p>
             <div className="wl-fade-up mt-6 flex flex-wrap items-center gap-2" style={{ '--d': '0.3s' } as React.CSSProperties}>
-              {[[ShieldCheck, 'Every figure traces back to a ticket', 'text-emerald-600'], [Link2, 'Read-only - nothing installed in your Jira', 'text-blue-600'], [Clock, 'Weekly status in minutes, not hours', 'text-amber-600']].map(([Icon, label, tone]) => {
+              {[[ShieldCheck, 'Every figure traces back to a ticket', 'text-emerald-600'], [Link2, 'Jira, Azure DevOps, GitHub and more - read-only', 'text-blue-600'], [Clock, 'Weekly status in minutes, not hours', 'text-amber-600']].map(([Icon, label, tone]) => {
                 const I = Icon as LucideIcon
                 return <span key={label as string} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 shadow-sm"><I className={cn('h-4 w-4', tone as string)} /> {label as string}</span>
               })}
@@ -359,7 +359,7 @@ export default function WelcomePage() {
       <div className="relative z-10 border-y border-slate-200/70 bg-white/60 py-3 backdrop-blur" aria-hidden>
         <div className="overflow-hidden">
           <div className="wl-marquee text-xs font-medium uppercase tracking-[0.18em] text-slate-500">
-            {[...Array(2)].flatMap((_, k) => ['Multi-Jira, read-only', 'Portfolio health', 'Commitments with probability', 'Monte-Carlo forecast', 'Explainable AI risk', 'Early warnings', 'Client-safe reports', 'Budget and burn', 'SSO and audit log'].map((t) => <span key={`${k}-${t}`} className="inline-flex items-center gap-2.5"><span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />{t}</span>))}
+            {[...Array(2)].flatMap((_, k) => ['Jira, Azure DevOps, GitHub and more - read-only', 'Portfolio health', 'Commitments with probability', 'Monte-Carlo forecast', 'Explainable AI risk', 'Early warnings', 'Client-safe reports', 'Budget and burn', 'SSO and audit log'].map((t) => <span key={`${k}-${t}`} className="inline-flex items-center gap-2.5"><span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />{t}</span>))}
           </div>
         </div>
       </div>

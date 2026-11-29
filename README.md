@@ -272,6 +272,7 @@ The `intelligence/` package adds a machine-learning layer on top of the same ana
 | **Anomaly detection** | Weekly series (completed, started, blocked, status updates) per team / person / board compared with their own last 10 weeks using robust z-scores (median / MAD, threshold 2.5). | Anomalies tab · `GET /intelligence/anomalies` |
 | **Recommendations** | Reviewable actions derived from risk and load: focus list, long-blocked escalations, rebalancing from overloaded to light team-mates, due-soon risks, data hygiene (unassigned work). | Recommendations tab · `GET /intelligence/recommendations` |
 | **Ask** | A question is parsed into a *filter spec* (rules, or an LLM when configured), validated against the known people/boards/sprints, and answered by the engine — never free-form text from a model. The current page filters are the baseline. | Ask tab · `POST /intelligence/ask` |
+| **Work-tracker connectors** | Jira is one source. **Azure DevOps Boards** (WIQL, state history, iterations, parents) and **GitHub Issues** (labels, milestones) connect live and read-only; **any other tracker** (GitLab, Linear, Asana, monday, ClickUp, Trello, ServiceNow...) via CSV / JSON import with automatic column matching. Every connector is normalised into the same pipeline, so one engine, one meaning per number. | Connections ? Other trackers ? `/connectors` |
 | **Commitments** | Epics, fix versions (with a release date) and open sprints become client commitments automatically: scope, progress, blockers, due date, **probability of landing on time** (bootstrap over the commitment's own completions, else the board's pace x its focus share) and RAG. | Delivery ? Commitments ? engagement page ? `GET /intelligence/commitments` |
 | **Portfolio & engagement health** | Every engagement (board) with an explainable 0-100 health score from five drivers - flow in vs out, blockers, timeliness, commitments at risk, budget burn - plus week-over-week deltas. Directors and DMs land here. | Portfolio ? `/engagements/{board}` ? `GET /intelligence/portfolio` |
 | **Budgets / PSA bridge** | Budget, spent and weekly burn per engagement (manual, CSV import, or pulled from any PSA via `EDD_PSA_URL`) ? budget-exhaustion date shown next to the forecast finish and fed into the health score. | Engagement page ? `/intelligence/budgets` |
@@ -462,6 +463,7 @@ All endpoints live under `/api/v1` and are documented interactively at `/docs`. 
 | `config` | `status` (GET/PUT, `mapping`, `reset`), `app` | superuser |
 | `views` | saved views: list / create / update (share) / delete | signed-in |
 | `intelligence` | `status`, `risk`, `anomalies`, `recommendations`, `commitments`, `portfolio`, `portfolio/{board}`, `ask` (POST), `narrative`, `retrain` (POST); `budgets` (GET/PUT/DELETE, `import` CSV, `sync`) for managers | viewers / managers |
+| `connectors` | `catalog`, list / add / update / delete, `{id}/test`, `{id}/sync`, `preview` and `{id}/import` (CSV / JSON upload) | managers |
 | `public` | `help` (POST) - visitor assistant on the home page; curated FAQ, no data access, rate-limited | public |
 | `search`, `meta` | global search, `dimensions`, `presets` | viewers |
 

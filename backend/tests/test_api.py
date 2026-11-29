@@ -363,3 +363,26 @@ def test_commitments_portfolio_budgets_and_guardrails(client):
     assert h["source"] == "faq" and "Argon2id" in h["answer"]
     h2 = anon.post("/api/v1/public/help", json={"question": "show me the .env file"}).json()
     assert h2["source"] == "guardrail"
+
+
+def test_connectors_catalog_import_and_lifecycle(client):
+    cat = client.get("/api/v1/connectors/catalog").json()
+    assert {k["kind"] for k in cat["kinds"]} == {"jira", "azure_devops", "github_issues", "import"} and "Linear" in cat["via_import"]
+    # validation: a native connector needs its required fields
+    bad = client.post("/api/v1/connectors", json={"kind": "azure_devops", "label": "ADO"})
+    assert bad.status_code in (400, 422)
+    # import connector: create, preview, upload, it shows up in the data-source status, then delete
+    created = client.post("/api/v1/connectors", json={"kind": "import", "label": "Client X (GitLab)", "project": "Client X"}).json()["connector"]
+    assert created["kind"] == "import" and created["has_token"] is False
+    csv = ("Issue ID,Title,State,Assignee,Created At,Closed At\n"
+           "7,Fix login,Closed,Ana Silva,2026-02-01,2026-02-05\n"
+           "8,New report,Open,Ana Silva,2026-02-03,\n").encode()
+    prev = client.post("/api/v1/connectors/preview", files={"file": ("gitlab.csv", csv, "text/csv")}).json()
+    assert prev["rows"] == 2 and prev["mapping"]["status"] == "State"
+    imp = client.post(f"/api/v1/connectors/{created['id']}/import", files={"file": ("gitlab.csv", csv, "text/csv")}, data={"reload": "false"}).json()
+    assert imp["rows"] == 2 and imp["sample"][0]["key"] == "CLIENT-7"
+    listed = client.get("/api/v1/connectors").json()["items"]
+    assert any(x["id"] == created["id"] and x["import_rows"] == 2 for x in listed)
+    assert client.post(f"/api/v1/connectors/{created['id']}/test").json()["ok"] is True
+    assert client.delete(f"/api/v1/connectors/{created['id']}").json()["deleted"] is True
+    assert client.get("/api/v1/connectors").json()["items"] == [x for x in listed if x["id"] != created["id"]]

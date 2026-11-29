@@ -1,4 +1,5 @@
-"""Chooses and loads the primary data source: Excel workbooks, Jira boards, or both."""
+"""Chooses and loads the primary data source: Excel workbooks, connected work trackers (Jira boards plus
+Azure DevOps / GitHub / file-import connectors), or both."""
 from __future__ import annotations
 
 import json
@@ -27,7 +28,8 @@ MODES = ("auto", "jira", "excel", "both")
 
 class DataSourceService:
     def __init__(self, settings: Settings, store: InMemoryDataStore, excel: ExcelService, jira_source: JiraDataSource,
-                 registry: JiraBoardRegistry, pool: JiraClientPool, bus: EventBus, config_store: Any = None) -> None:
+                 registry: JiraBoardRegistry, pool: JiraClientPool, bus: EventBus, config_store: Any = None,
+                 connectors: Any = None) -> None:
         from app.db.repos import FileJsonStore
         self.settings = settings
         self.store = store
@@ -36,12 +38,15 @@ class DataSourceService:
         self.registry = registry
         self.pool = pool
         self.bus = bus
+        self.connectors = connectors
         self._lock = threading.RLock()
         self._cfg_store = config_store or FileJsonStore(settings.data_source_config_path)
         self._config: Dict[str, Any] = {"mode": settings.data_source, "lookback_days": settings.jira_lookback_days,
                                         "refresh_minutes": settings.jira_refresh_minutes}
         self._load_config()
         self.jira_source.lookback_days = int(self._config["lookback_days"])
+        if self.connectors is not None:
+            self.connectors.lookback_days = int(self._config["lookback_days"])
         self._loading = False
         self.excel.reload = self.load_all
 
@@ -60,9 +65,14 @@ class DataSourceService:
         return str(self._config.get("mode") or "auto")
 
     @property
+    def connectors_available(self) -> bool:
+        return self.connectors is not None and bool(self.connectors.registry.enabled())
+
+    @property
     def jira_available(self) -> bool:
+        """True when at least one live tracker is connected: a Jira board with credentials or another connector."""
         has_creds = self.pool.configured or any(b.token_env or b.token_enc for b in self.registry.list())
-        return has_creds and bool(self.registry.enabled())
+        return (has_creds and bool(self.registry.enabled())) or self.connectors_available
 
     @property
     def mode(self) -> str:
@@ -105,6 +115,8 @@ class DataSourceService:
             if lookback_days is not None:
                 self._config["lookback_days"] = max(7, min(int(lookback_days), 730))
                 self.jira_source.lookback_days = self._config["lookback_days"]
+                if self.connectors is not None:
+                    self.connectors.lookback_days = self._config["lookback_days"]
             if refresh_minutes is not None:
                 self._config["refresh_minutes"] = max(1, min(int(refresh_minutes), 1440))
             self._save_config()
@@ -122,9 +134,17 @@ class DataSourceService:
             try:
                 reports, stats = self.jira_source.load()
                 origins: Dict[str, str] = {r.file_path: "jira" for r in reports}
+                labels = [b.label for b in self.registry.enabled()]
+                if self.connectors is not None and self.connectors.registry.enabled():
+                    extra = self.connectors.load(stats)
+                    origins.update({r.file_path: "connector" for r in extra})
+                    reports = reports + extra
+                    labels += [f"{c.label} ({c.kind})" for c in self.connectors.registry.enabled()]
+                    stats.sprints = [sp.to_dict() for sp in self.jira_source.sprints()]
+                    stats.assignees = dict(self.jira_source._assignees_by_board)
                 failures: List[Dict[str, Any]] = [{"file": e["scope"], "error": e["error"]} for e in stats.errors]
                 file_count = stats.boards
-                source_dir = "Jira: " + ", ".join(b.label for b in self.registry.enabled())
+                source_dir = "Trackers: " + ", ".join(labels)
                 if mode == "both":
                     x_reports, x_failures, files = self.excel.parse_all()
                     origins.update(self.excel._origins)
@@ -157,7 +177,10 @@ class DataSourceService:
         return Path(self.settings.snapshot_dir) / "data_snapshot.pkl"
 
     def _boards_key(self) -> str:
-        return ",".join(sorted(f"{b.id}:{b.enabled}:{len(b.people or [])}" for b in self.registry.list()))
+        key = ",".join(sorted(f"{b.id}:{b.enabled}:{len(b.people or [])}" for b in self.registry.list()))
+        if self.connectors is not None:
+            key += "|" + ",".join(sorted(f"{c.id}:{c.enabled}:{c.last_sync or ''}" for c in self.connectors.registry.list()))
+        return key
 
     def _write_snapshot(self, reports, origins, info: LoadInfo, stats) -> None:
         """Persist the parsed result so the next process start can serve data immediately (stale-while-revalidate)."""
@@ -240,6 +263,7 @@ class DataSourceService:
             "loading": self._loading or base.get("loading", False),
             "lookback_days": int(self._config.get("lookback_days") or self.settings.jira_lookback_days),
             "refresh_minutes": self.refresh_minutes,
+            "connectors": [c.to_dict() for c in self.connectors.registry.list()] if self.connectors is not None else [],
             "jira": {
                 "boards": [b.label for b in self.registry.enabled()],
                 "issues": jira_stats.get("issues") if jira_stats else 0,

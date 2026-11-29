@@ -308,7 +308,7 @@ class JiraDataSource:
             epic = self._epic(f, fmap)
             last_comment = self._last_comment(f.get("comment"))
             description = adf_to_text(f.get("description"), limit=300)
-            url = f"{cfg.base_url}/browse/{key}"
+            url = raw.get("_url") or f"{cfg.base_url}/browse/{key}"
             issues_by_emp[employee] += 1
             m = meta_by_emp.setdefault(employee, {"teams": set(), "apps": set(), "leads": set()})
             if team:

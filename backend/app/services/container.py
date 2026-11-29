@@ -15,6 +15,8 @@ from app.processors.status_normalizer import StatusNormalizer
 from app.services.analytics_service import AnalyticsEngine
 from app.services.auth_service import AuthService
 from app.services.email_service import EmailService
+from app.services.connectors import ConnectorRegistry
+from app.services.connectors.service import ConnectorService
 from app.services.data_source_service import DataSourceService
 from app.services.data_store import InMemoryDataStore
 from app.services.excel_service import ExcelService
@@ -76,8 +78,11 @@ class Container:
                                          user_map_store=store("jira_user_map", settings.jira_user_map_path))
         self.jira_source = JiraDataSource(self.jira_boards, self.normalizer, settings.jira_lookback_days,
                                           settings.jira_max_issues_per_board)
+        self.connectors = ConnectorService(ConnectorRegistry(store("connectors", settings.connectors_path), self.secrets, settings.connectors_import_dir),
+                                           self.jira_source, settings.jira_lookback_days)
         self.data = DataSourceService(settings, self.store, self.excel, self.jira_source, self.jira_boards,
-                                      self.jira_pool, bus, config_store=store("data_source", settings.data_source_config_path))
+                                      self.jira_pool, bus, config_store=store("data_source", settings.data_source_config_path),
+                                      connectors=self.connectors)
         self.upload_owners = DbJsonStore(self.db, "excel_upload_owners")  # uploaded file name -> user id
         with self.db() as s:
             self.auth.ensure_default_policy(s)

@@ -26,13 +26,13 @@ class HelpQuestion(BaseModel):
 # keyword groups -> answer; order matters (first match wins)
 FAQ: List[Dict[str, Any]] = [
     {"keys": ["what is", "what does", "about", "overview", "product", "platform"],
-     "answer": "It is an AI-powered delivery intelligence platform for IT services teams. It connects to the Jira (and soon Azure DevOps) boards you work in - including your clients' - and turns them into one view: delivery health per engagement, commitments with the probability of landing on time, early warnings, recommended actions and a client-ready weekly summary.",
+     "answer": "It is an AI-powered delivery intelligence platform for IT services teams. It connects to the work trackers you work in - Jira, Azure DevOps Boards, GitHub Issues, or any other tracker via file import - including your clients' - and turns them into one view: delivery health per engagement, commitments with the probability of landing on time, early warnings, recommended actions and a client-ready weekly summary.",
      "links": [{"label": "Try the demo", "url": "/demo"}]},
     {"keys": ["demo", "try", "trial", "sandbox", "test it"],
      "answer": "Yes - open the interactive demo. It runs on synthetic data (10 boards, ~60 people, ~2,500 tickets) so you can explore every screen, including AI Insights and the forecast, without connecting anything.",
      "links": [{"label": "Open the demo", "url": "/demo"}]},
     {"keys": ["jira", "connect", "integration", "azure", "devops", "data source", "excel", "source"],
-     "answer": "Today it connects to Jira Cloud - many sites and boards at once, with read-only, per-board credentials stored encrypted - and can also import weekly Excel status workbooks. Azure DevOps and a PSA bridge for budgets are on the roadmap. Nothing is installed in your client's Jira.",
+     "answer": "Jira Cloud / Data Center (many sites and boards at once), Azure DevOps Boards and GitHub Issues connect live and read-only, each with its own encrypted credential. Any other tracker - GitLab, Linear, Asana, monday, ClickUp, Trello, ServiceNow - comes in through a CSV / JSON import with automatic column matching, and legacy Excel status workbooks can be imported too. Budgets can be entered, imported or pulled from a PSA. Nothing is installed in your client's tools.",
      "links": []},
     {"keys": ["ai", "machine learning", "model", "llm", "chatgpt", "hallucinat", "trust", "accurate"],
      "answer": "The AI is grounded: every number is computed by the analytics engine from your tickets, and the AI only interprets questions and explains results - it never invents a figure. Risk scores are explained factor by factor, forecasts come from your own throughput, and you can trace any sentence back to the tickets behind it. A language model is optional and works without one.",

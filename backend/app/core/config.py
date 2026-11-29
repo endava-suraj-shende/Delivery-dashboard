@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     # Primary data source: "jira" | "excel" | "both" | "auto" (jira when credentials + boards exist, else excel)
     data_source: str = "auto"
     data_source_config_path: Path = BACKEND_DIR / "config" / "data_source.json"
+    connectors_path: Path = BACKEND_DIR / "config" / "connectors.json"
+    connectors_import_dir: Path = BACKEND_DIR / "storage" / "imports"
     # Jira-as-source: how far back to pull issues (by 'updated') and how often to refresh
     jira_lookback_days: int = 180
     jira_refresh_minutes: int = 15

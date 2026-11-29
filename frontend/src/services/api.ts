@@ -553,3 +553,30 @@ export const viewsApi = {
 export const publicApi = {
   help: (question: string) => api.post<{ question: string; answer: string; links: { label: string; url: string }[]; source: string }>('/public/help', { question }).then((r) => r.data),
 }
+
+// ---------------------------------------------------------------- work-tracker connectors (beyond Jira)
+export interface ConnectorKind { kind: string; label: string; vendor: string; mode: 'native' | 'import'; managed_in?: string; desc: string; fields: { name: string; label: string; placeholder?: string; secret?: boolean; required?: boolean }[] }
+export interface Connector {
+  id: string; kind: string; label: string; enabled: boolean; base_url: string | null; project: string | null; query: string | null
+  token_env: string | null; has_token: boolean; people: string[]; owner_id: string | null
+  last_test: string | null; last_test_ok: boolean | null; last_error: string | null; last_sync: string | null; last_sync_items: number
+  import_rows: number; mapping: Record<string, string>
+}
+export interface ConnectorCatalog { kinds: ConnectorKind[]; via_import: string[] }
+export interface ImportResult { rows: number; mapping: Record<string, string>; warnings: string[]; columns: string[]; sample: { key: string; title: string | null; status: string | null; assignee: string | null }[] }
+export const connectorsApi = {
+  catalog: () => api.get<ConnectorCatalog>('/connectors/catalog').then((r) => r.data),
+  list: () => api.get<{ items: Connector[]; catalog: ConnectorCatalog }>('/connectors').then((r) => r.data),
+  add: (body: { kind: string; label?: string; base_url?: string; project?: string; query?: string; token?: string; token_env?: string; people?: string[]; test?: boolean }) =>
+    api.post<{ connector: Connector; test?: { ok: boolean; error?: string } }>('/connectors', body).then((r) => r.data),
+  update: (id: string, body: Partial<{ label: string; enabled: boolean; base_url: string; project: string; query: string; token: string; people: string[] }>) =>
+    api.put<{ connector: Connector }>(`/connectors/${id}`, body).then((r) => r.data.connector),
+  remove: (id: string) => api.delete<{ deleted: boolean }>(`/connectors/${id}`).then((r) => r.data),
+  test: (id: string) => api.post<{ ok: boolean; error?: string; project?: string }>(`/connectors/${id}/test`).then((r) => r.data),
+  sync: (id: string) => api.post<{ connector: Connector }>(`/connectors/${id}/sync`).then((r) => r.data),
+  preview: (file: File) => { const fd = new FormData(); fd.append('file', file); return api.post<{ columns: string[]; rows: number; mapping: Record<string, string> }>('/connectors/preview', fd).then((r) => r.data) },
+  import: (id: string, file: File, mapping?: Record<string, string>) => {
+    const fd = new FormData(); fd.append('file', file); if (mapping) fd.append('mapping', JSON.stringify(mapping)); fd.append('reload', 'true')
+    return api.post<ImportResult>(`/connectors/${id}/import`, fd).then((r) => r.data)
+  },
+}

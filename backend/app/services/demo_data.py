@@ -492,7 +492,13 @@ class DemoWorkspace:
         self.jira = JiraReconcileService(self.store, self.normalizer, self.jira_boards, self.jira_pool, self.bus,
                                          s.jira_user_map_path, auto_sync=False)
         self.jira_source = JiraDataSource(self.jira_boards, self.normalizer, 180, 5000)
-        self.data = DataSourceService(s, self.store, self.excel, self.jira_source, self.jira_boards, self.jira_pool, self.bus)
+        # connectors live in the demo folder too (imports land in the synthetic workspace, never the real one)
+        from app.db.repos import FileJsonStore
+        from app.services.connectors import ConnectorRegistry
+        from app.services.connectors.service import ConnectorService
+        self.connectors = ConnectorService(ConnectorRegistry(FileJsonStore(root / "connectors.json"), secrets, root / "imports"), self.jira_source, 180)
+        self.data = DataSourceService(s, self.store, self.excel, self.jira_source, self.jira_boards, self.jira_pool, self.bus,
+                                      connectors=self.connectors)
         self.analytics.source_mode = lambda: self.data.mode
         self.jira.source_mode = lambda: self.data.mode
         self.analytics.board_members = self.data.board_members

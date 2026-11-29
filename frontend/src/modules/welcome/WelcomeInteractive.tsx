@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ArrowRight, Bot, Briefcase, Building2, Database, Dices, Gauge, Layers, Link2, Lock, ServerCog, ShieldCheck, Sparkles, UserCog, Users, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Bot, Briefcase, Building2, Cloud, Database, Dices, Gauge, GitBranch, Layers, Link2, Lock, ServerCog, ShieldCheck, Sparkles, UserCog, Users, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
@@ -78,10 +78,10 @@ export function RoleExplorer({ onDemo }: { onDemo: () => void }) {
 /* ------------------------------------------------------------------ 2. animated data-flow diagram */
 type Node = { id: string; icon: LucideIcon; title: string; sub: string; detail: string }
 const SOURCES: Node[] = [
-  { id: 'jira-a', icon: Database, title: 'Client A - Jira Cloud', sub: '3 boards', detail: 'Each board is connected read-only with its own encrypted credential. Nothing is installed in the client\'s Jira.' },
-  { id: 'jira-b', icon: Database, title: 'Client B - Jira Cloud', sub: '2 boards', detail: 'Several Jira sites at once - every client\'s instance appears side by side in one portfolio.' },
-  { id: 'jira-c', icon: Database, title: 'Your Jira', sub: '5 boards', detail: 'Internal boards join the same view, so bench, shared services and client work are compared on equal terms.' },
-  { id: 'excel', icon: Layers, title: 'Legacy Excel trackers', sub: 'optional import', detail: 'Old weekly status workbooks can be imported so history does not start from zero.' },
+  { id: 'jira', icon: Database, title: 'Jira Cloud / Data Center', sub: 'any number of sites and boards', detail: 'Each board is connected read-only with its own encrypted credential - several clients\' Jira sites side by side. Nothing is installed in the client\'s Jira.' },
+  { id: 'ado', icon: Cloud, title: 'Azure DevOps Boards', sub: 'work items, iterations, parents', detail: 'Connected with a read-only PAT via WIQL: work items, state history, iterations and parent features - a client on Azure DevOps sits next to a client on Jira in the same portfolio.' },
+  { id: 'github', icon: GitBranch, title: 'GitHub Issues', sub: 'issues, labels, milestones', detail: 'Issues for a repository with a fine-grained read token; milestones become sprints and status labels become workflow states.' },
+  { id: 'import', icon: Layers, title: 'Any other tracker', sub: 'GitLab, Linear, Asana, monday, ClickUp, ServiceNow...', detail: 'Upload a CSV / JSON export and columns are matched automatically - plus legacy Excel status workbooks so history does not start from zero.' },
 ]
 const ENGINE: Node[] = [
   { id: 'std', icon: Layers, title: 'Standardise', sub: 'statuses, people, sprints', detail: 'Every workflow is mapped to one set of statuses, people are matched across sites and sprints are aligned - so a number means the same thing everywhere.' },
@@ -113,22 +113,19 @@ export function FlowDiagram() {
   const cur = all.find((n) => n.id === active) ?? ENGINE[1]
   return (
     <section id="how" className="relative z-10 mx-auto w-full max-w-6xl px-6 pb-20">
-      <SectionHead eyebrow="How it works" title="From every Jira you work in to one defensible answer." lead="Hover or tap any step. Data flows left to right, read-only, through one analytics engine." />
+      <SectionHead eyebrow="How it works" title="From every tracker you work in to one defensible answer." lead="Jira, Azure DevOps, GitHub or any export - hover or tap any step. Data flows left to right, read-only, through one analytics engine." />
       <div className="wl-reveal wl-card rounded-3xl p-5 md:p-7">
         <div className="relative grid gap-4 md:grid-cols-[1fr_72px_1.1fr_72px_1fr] md:items-center">
-          {/* sources */}
           <div className="space-y-2">
-            <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Sources - read-only</p>
+            <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Work trackers - read-only</p>
             {SOURCES.map((n) => <FlowNode key={n.id} n={n} active={active === n.id} onClick={() => setActive(n.id)} tone="from-slate-700 to-slate-500" />)}
           </div>
           <Connector />
-          {/* engine */}
           <div className="rounded-2xl border border-indigo-200 bg-gradient-to-b from-indigo-50/80 to-white p-3">
             <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-indigo-600">Analytics engine</p>
             <div className="mt-2 space-y-2">{ENGINE.map((n) => <FlowNode key={n.id} n={n} active={active === n.id} onClick={() => setActive(n.id)} tone={n.id === 'ai' ? 'from-violet-600 to-fuchsia-500' : 'from-blue-600 to-indigo-500'} />)}</div>
           </div>
           <Connector />
-          {/* views */}
           <div className="space-y-2">
             <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">One view per role</p>
             {VIEWS.map((n) => <FlowNode key={n.id} n={n} active={active === n.id} onClick={() => setActive(n.id)} tone="from-emerald-600 to-teal-500" />)}
@@ -193,7 +190,7 @@ export function HealthPlayground() {
         <div className="space-y-3">
           {DRIVERS.map((d) => (
             <label key={d.key} className="block" title={d.hint}>
-              <span className="flex items-center justify-between text-xs"><span className="font-medium text-slate-700">{d.label} <span className="text-slate-400">· {Math.round(d.w * 100)}%</span></span><span className="tabular-nums text-slate-500">{v[d.key]}</span></span>
+              <span className="flex items-center justify-between text-xs"><span className="font-medium text-slate-700">{d.label} <span className="text-slate-400">- {Math.round(d.w * 100)}%</span></span><span className="tabular-nums text-slate-500">{v[d.key]}</span></span>
               <input type="range" min={0} max={100} value={v[d.key]} onChange={(e) => setV({ ...v, [d.key]: Number(e.target.value) })} className="wl-range mt-1 w-full" aria-label={d.label} />
             </label>
           ))}
@@ -260,10 +257,10 @@ export function ForecastPlayground() {
 /* ------------------------------------------------------------------ 4. trust strip */
 export const TRUST = [
   { icon: ShieldCheck, title: 'Grounded by design', desc: 'The model never produces a number. It interprets questions and explains results; every figure is computed from tickets and can be traced back to them.' },
-  { icon: Lock, title: 'Secrets stay secret', desc: 'Jira credentials are encrypted at rest; the assistant refuses to discuss keys, tokens, passwords or configuration and scrubs anything that looks like one.' },
+  { icon: Lock, title: 'Secrets stay secret', desc: 'Tracker credentials are encrypted at rest; the assistant refuses to discuss keys, tokens, passwords or configuration and scrubs anything that looks like one.' },
   { icon: Users, title: 'Team-level by default', desc: 'Individual views exist to support coaching, not ranking. A client view removes names and e-mail addresses from everything shared outside the team.' },
   { icon: ServerCog, title: 'Enterprise basics built in', desc: 'Single sign-on (OpenID Connect), role-based access, audit log, CSRF and rate limiting, backups, and a self-hosted option. Ticket text is never sent to a language model unless you enable it.' },
-  { icon: Link2, title: 'Read-only connections', desc: 'Nothing is installed in your or your client\'s Jira; boards are read with per-board encrypted credentials.' },
+  { icon: Link2, title: 'Read-only connections', desc: 'Nothing is installed in your or your client\'s Jira, Azure DevOps or GitHub; every tracker is read with its own encrypted credential.' },
   { icon: Bot, title: 'AI you can switch off', desc: 'The language model is optional. Without it, every insight, narrative and answer is still produced by the deterministic engine.' },
 ]
 
