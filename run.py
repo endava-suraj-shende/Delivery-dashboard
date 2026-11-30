@@ -31,8 +31,9 @@ FRONTEND = ROOT / "frontend"
 LOCK = ROOT / ".run.lock"
 IS_WIN = os.name == "nt"
 
-BACKEND_HOST, BACKEND_PORT = "127.0.0.1", 8000
-FRONTEND_PORT = 5173
+# Ports can be overridden so two checkouts (e.g. phase 1 and phase 2) run side by side.
+BACKEND_HOST, BACKEND_PORT = "127.0.0.1", int(os.environ.get("EDD_BACKEND_PORT", "8000"))
+FRONTEND_PORT = int(os.environ.get("EDD_FRONTEND_PORT", "5173"))
 
 PY_MODULES = {
     "fastapi": "fastapi", "uvicorn": "uvicorn", "pydantic": "pydantic", "pydantic_settings": "pydantic-settings",
@@ -242,6 +243,7 @@ def main() -> int:
             cmd.append("--reload")
         procs.append(Proc("backend", cmd, BACKEND, "g"))
     if start_frontend:
+        os.environ["VITE_API_TARGET"] = f"http://{BACKEND_HOST}:{BACKEND_PORT}"
         procs.append(Proc("frontend", [npm_cmd(), "run", "dev", "--", "--host", "localhost", "--port", str(FRONTEND_PORT)], FRONTEND, "b"))
 
     def shutdown(*_: object) -> None:
