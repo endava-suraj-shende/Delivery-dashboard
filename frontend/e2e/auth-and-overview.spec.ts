@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { ACCOUNTS, login, logout, waitForData } from './helpers'
 
 test.describe('Authentication and navigation', () => {
-  test('wrong password is rejected with a message; valid login lands on the Overview', async ({ page }) => {
+  test('wrong password is rejected with a message; valid login lands on the role home (Portfolio for admins)', async ({ page }) => {
     await page.goto('/welcome?auth=login')
     const dialog = page.getByRole('dialog', { name: 'Sign in' })
     await dialog.getByPlaceholder('you@endava.com').fill(ACCOUNTS.demoAdmin.email)
@@ -13,7 +13,7 @@ test.describe('Authentication and navigation', () => {
     await dialog.getByPlaceholder('Your password').fill(ACCOUNTS.demoAdmin.password)
     await dialog.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible({ timeout: 60_000 })
-    await expect(page.getByRole('heading', { name: 'Executive Dashboard' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Portfolio', exact: true })).toBeVisible({ timeout: 60_000 })
     await expect(page.getByText('Demo data.')).toBeVisible()
   })
 

@@ -119,7 +119,7 @@ class SlidingWindowLimiter:
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
     AUTH_PATHS = ("/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/auth/forgot-password",
-                  "/api/v1/auth/reset-password", "/api/v1/jira/connections/redeem-code")
+                  "/api/v1/auth/reset-password", "/api/v1/jira/connections/redeem-code", "/api/v1/public/help")
     UPLOAD_PATHS = ("/api/v1/excel/upload", "/api/v1/excel/validate")
 
     def __init__(self, app, settings: Settings) -> None:

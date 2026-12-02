@@ -17,6 +17,7 @@ import { useSession } from '@/hooks/useSession'
 import { errorMessage } from '@/services/api'
 import { jiraLiveApi, type JiraBoard } from '@/services/jiraApi'
 import { DataSourceCard } from '@/components/common/DataSourceCard'
+import { ConnectorsPanel } from './ConnectorsPanel'
 import { cn } from '@/lib/utils'
 
 export default function JiraConnectionsPage() {
@@ -71,9 +72,9 @@ export default function JiraConnectionsPage() {
   return (
     <>
       <PageHeader
-        title="Jira Connections"
-        description="Connect the dashboards to live Jira boards. Paste a board link - site, project and board id are detected automatically. Credentials are stored encrypted on the server."
-        breadcrumbs={[{ label: 'Jira Connections' }]}
+        title="Connections"
+        description="Connect the dashboards to the work trackers you use: Jira boards (paste a link - site, project and board are detected), Azure DevOps Boards, GitHub Issues, or any tracker via file import. Credentials are stored encrypted on the server."
+        breadcrumbs={[{ label: 'Connections' }]}
         actions={
           <>
             <Button variant="outline" size="sm" onClick={() => me.mutate(sites[0])} disabled={!s?.configured || me.isPending}><KeyRound /> Check credentials</Button>
@@ -110,6 +111,7 @@ export default function JiraConnectionsPage() {
             <TabsList>
               <TabsTrigger value="boards">Boards ({s.boards.length})</TabsTrigger>
               <TabsTrigger value="discover">Discover boards</TabsTrigger>
+              <TabsTrigger value="connectors">Other trackers</TabsTrigger>
               {s.is_admin && <TabsTrigger value="users">People mapping</TabsTrigger>}
             </TabsList>
 
@@ -205,6 +207,10 @@ export default function JiraConnectionsPage() {
                   {discover.data && discover.data.items.length > 0 && <DataTable data={discover.data.items} columns={discoverCols} dense pageSize={15} searchPlaceholder="Search boards" exportName="jira-boards" />}
                 </div>
               </SettingsCard>
+            </TabsContent>
+
+            <TabsContent value="connectors">
+              <ConnectorsPanel canEdit={!s.read_only} />
             </TabsContent>
 
             <TabsContent value="users">

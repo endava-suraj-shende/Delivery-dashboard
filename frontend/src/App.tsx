@@ -27,8 +27,12 @@ const StatusConfigPage = lazy(() => import('@/modules/config/StatusConfigPage'))
 const JiraConnectionsPage = lazy(() => import('@/modules/config/JiraConnectionsPage'))
 const ComparePage = lazy(() => import('@/modules/config/MiscPages').then((m) => ({ default: m.ComparePage })))
 const IntelligencePage = lazy(() => import('@/modules/intelligence/IntelligencePage'))
+const PortfolioPage = lazy(() => import('@/modules/portfolio/PortfolioPage'))
+const EngagementPage = lazy(() => import('@/modules/portfolio/EngagementPage'))
+const CommitmentsPage = lazy(() => import('@/modules/commitments/CommitmentsPage'))
 const WelcomePage = lazy(() => import('@/modules/welcome/WelcomePage'))
 const DemoPage = lazy(() => import('@/modules/welcome/DemoPage'))
+const TourPage = lazy(() => import('@/modules/welcome/TourPage'))
 const SettingsPage = lazy(() => import('@/modules/config/MiscPages').then((m) => ({ default: m.SettingsPage })))
 const UsersAdminPage = lazy(() => import('@/modules/admin/UsersAdminPage'))
 const VerifyEmailPage = lazy(() => import('@/modules/auth/AuthPages').then((m) => ({ default: m.VerifyEmailPage })))
@@ -41,7 +45,8 @@ const PendingApprovalPage = lazy(() => import('@/modules/auth/AuthPages').then((
 const V: Role[] = ['admin', 'dm', 'guest']  // dashboard viewers (guests see demo data)
 export const ROUTE_ROLES: Record<string, Role[]> = {
   '/': V, '/employees': V, '/team': V, '/sprints': V, '/projects': V, '/jira': V, '/deployments/dev': V,
-  '/deployments/production': V, '/compare': V, '/intelligence': V, '/reports': ['admin', 'dm'],
+  '/deployments/production': V, '/compare': V, '/intelligence': V, '/commitments': V, '/engagements': V,
+  '/portfolio': ['admin', 'dm'], '/reports': ['admin', 'dm'],
   '/excel': ['admin', 'dm', 'employee'], '/config/jira': ['admin', 'dm'],
   '/config/status': ['admin'], '/settings': ['admin'], '/admin/users': ['admin'],
 }
@@ -99,6 +104,7 @@ export default function App() {
                 <Routes>
                   <Route path="welcome" element={<Suspense fallback={<LoadingState />}><WelcomePage /></Suspense>} />
                   <Route path="demo" element={<Suspense fallback={<LoadingState />}><DemoPage /></Suspense>} />
+                  <Route path="tour" element={<Suspense fallback={<LoadingState />}><TourPage /></Suspense>} />
                   <Route path="verify-email" element={<Lazy><VerifyEmailPage /></Lazy>} />
                   <Route path="reset-password" element={<Lazy><ResetPasswordPage /></Lazy>} />
                   <Route element={<RequireSession />}>
@@ -126,6 +132,9 @@ export default function App() {
                     <Route path="deployments/production" element={<Suspense fallback={<LoadingState />}><ProductionPage /></Suspense>} />
                     <Route path="compare" element={<Suspense fallback={<LoadingState />}><ComparePage /></Suspense>} />
                     <Route path="intelligence" element={<Suspense fallback={<LoadingState />}><IntelligencePage /></Suspense>} />
+                    <Route path="portfolio" element={<Suspense fallback={<LoadingState />}><PortfolioPage /></Suspense>} />
+                    <Route path="engagements/:board" element={<Suspense fallback={<LoadingState />}><EngagementPage /></Suspense>} />
+                    <Route path="commitments" element={<Suspense fallback={<LoadingState />}><CommitmentsPage /></Suspense>} />
                     <Route path="reports" element={<Suspense fallback={<LoadingState />}><ReportsPage /></Suspense>} />
                     <Route path="excel" element={<Suspense fallback={<LoadingState />}><ExcelPage /></Suspense>} />
                     <Route path="config/status" element={<Suspense fallback={<LoadingState />}><StatusConfigPage /></Suspense>} />

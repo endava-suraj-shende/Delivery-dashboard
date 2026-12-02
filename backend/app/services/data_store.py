@@ -26,6 +26,7 @@ ACTIVITY_COLUMNS = [
     "work_type_raw", "work_type", "work_status_raw", "work_status", "prod_required_raw", "prod_required",
     "dev_deployment_raw", "dev_deployment", "prod_deployment_raw", "prod_deployment", "environment", "comments",
     "sprint", "story_points", "due_date", "due_source", "resolved_date", "is_duplicate",
+    "epic", "epic_key", "fix_version", "fix_version_date",
 ]
 RELEASE_COLUMNS = [
     "release_id", "file_id", "file_name", "source_sheet", "source_row", "report_date", "employee", "project",
@@ -225,6 +226,9 @@ class InMemoryDataStore:
             "due_source": w.get("due_source"),
             "resolved_date": parse_date_value(w.get("resolved_date")) if w.get("resolved_date") is not None else None,
             "is_duplicate": False,
+            "epic": clean_text(w.get("epic")), "epic_key": w.get("epic_key"),
+            "fix_version": clean_text(w.get("fix_version")),
+            "fix_version_date": parse_date_value(w.get("fix_version_date")) if w.get("fix_version_date") else None,
         }
 
     def _release_row(self, rep: ParsedReport, file_id: str, r: Dict[str, Any]) -> Dict[str, Any]:

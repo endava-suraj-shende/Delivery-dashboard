@@ -1,5 +1,5 @@
-/* Demo presentation page */
-.dm-root { color: #e2e8f0; }
+﻿/* Demo presentation page - same light brand palette as the home page */
+.dm-root { color: #0f172a; }
 .dm-stage { position: relative; min-height: 380px; }
 .dm-stage > * { height: 100%; }
 
@@ -8,17 +8,17 @@
 
 .dm-frame {
   border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02));
-  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.8);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: #fff;
+  box-shadow: 0 30px 80px -30px rgba(30, 41, 59, 0.35);
   backdrop-filter: blur(10px);
   animation: dm-reveal 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   opacity: 0;
 }
-.dm-frame-bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.dm-frame-bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid rgba(15, 23, 42, 0.06); background: #f8fafc; }
 
-.dm-note { display: flex; gap: 10px; margin-top: 20px; padding: 12px 14px; border-radius: 12px; border: 1px dashed rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.06); font-size: 13px; line-height: 1.5; color: #fde68a; }
-.dm-note-dot { flex: none; margin-top: 6px; width: 6px; height: 6px; border-radius: 50%; background: #fbbf24; box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.15); }
+.dm-note { display: flex; gap: 10px; margin-top: 20px; padding: 12px 14px; border-radius: 12px; border: 1px dashed rgba(217, 119, 6, 0.4); background: rgba(254, 243, 199, 0.6); font-size: 13px; line-height: 1.5; color: #92400e; }
+.dm-note-dot { flex: none; margin-top: 6px; width: 6px; height: 6px; border-radius: 50%; background: #d97706; box-shadow: 0 0 0 4px rgba(217, 119, 6, 0.15); }
 
 .dm-row { opacity: 0; animation: dm-reveal 0.5s ease forwards; animation-delay: var(--d, 0s); }
 .dm-seg { display: block; height: 100%; transform-origin: left; transform: scaleX(0); animation: dm-scale-x 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; animation-delay: var(--d, 0s); }
@@ -36,7 +36,7 @@
 .dm-flow-line { position: absolute; left: 12%; right: 12%; top: 50%; height: 2px; background: linear-gradient(90deg, rgba(56, 189, 248, 0.6), rgba(52, 211, 153, 0.6), rgba(167, 139, 250, 0.6)); background-size: 200% 100%; animation: dm-flow 3s linear infinite; }
 @keyframes dm-flow { to { background-position: -200% 0; } }
 
-.dm-pipe { position: absolute; left: 16%; right: 16%; top: 50%; height: 2px; background: rgba(255, 255, 255, 0.12); }
+.dm-pipe { position: absolute; left: 16%; right: 16%; top: 50%; height: 2px; background: rgba(99, 102, 241, 0.25); }
 .dm-dot { position: absolute; top: 50%; left: 16%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: #22d3ee; box-shadow: 0 0 12px 2px rgba(34, 211, 238, 0.6); animation: dm-dot 4s linear infinite; z-index: 5; }
 @keyframes dm-dot { to { left: 84%; } }
 

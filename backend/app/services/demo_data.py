@@ -74,6 +74,8 @@ PEOPLE = sorted({p for ps in PEOPLE_BY_TEAM.values() for p in ps})
 ISSUE_TYPES = [("Story", 48), ("Bug", 24), ("Task", 16), ("Spike", 5), ("Sub-task", 5), ("Epic", 2)]
 # status pipeline (names map to the default normalizer categories)
 FLOW = ["To Do", "In Analysis", "In Progress", "In Review", "Ready for QA", "In Testing", "Ready for Deployment", "Deployed to Dev", "Done", "In Production"]
+EPIC_THEMES = ["Customer onboarding revamp", "Payments platform hardening", "Reporting & analytics", "Mobile parity", "Partner API v2",
+               "Compliance & audit trail", "Performance programme", "Search relevance", "Self-service portal", "Data migration wave 2"]
 SUMMARIES = ["Add export to CSV", "Fix login timeout", "Improve dashboard load time", "Migrate payments webhook",
              "Update onboarding flow", "Refactor notification service", "Resolve duplicate invoices", "Add audit trail",
              "Optimise search index", "Upgrade dependency versions", "Implement role filters", "Fix date parsing bug",
@@ -144,8 +146,12 @@ class DemoJira:
         # per-person "profile": a couple of strong performers, one overloaded, one mostly on bugs
         strong = set(rng.sample(people, 2))
         overloaded = rng.choice([p for p in people if p not in strong])
-        self.versions[key] = [{"name": r, "released": not r.endswith("(planned)") and i < 4, "releaseDate": (self.today - timedelta(days=75 - i * 18)).isoformat() if i < 4 else None}
+        self.versions[key] = [{"name": r, "released": not r.endswith("(planned)") and i < 4,
+                               "releaseDate": (self.today - timedelta(days=75 - i * 18)).isoformat() if i < 4 else (self.today + timedelta(days=10 + (i - 4) * 21)).isoformat()}
                               for i, r in enumerate(RELEASES)]
+        # epics = client-visible deliverables; ~70 % of issues belong to one
+        epic_names = rng.sample(EPIC_THEMES, k=min(5, len(EPIC_THEMES)))
+        epics = [{"key": f"{key}-E{i + 1}", "fields": {"summary": f"{name} ({team})", "issuetype": {"name": "Epic"}}} for i, name in enumerate(epic_names)]
         for n in range(1, b["size"] + 1):
             created = now - timedelta(days=rng.randint(2, 175), hours=rng.randint(0, 9))
             itype = rng.choices([t for t, _ in ISSUE_TYPES], [w for _, w in ISSUE_TYPES])[0]
@@ -155,10 +161,15 @@ class DemoJira:
                 weights = [3.0 if p == overloaded else (1.6 if p in strong else 1.0) for p in people]
                 assignee = rng.choices(people, weights)[0]
             age = (now - created).days
-            depth_cap = len(FLOW) if age > 28 else (7 if age > 12 else 4)
-            depth = rng.randint(1, depth_cap)
-            if assignee in strong and depth < len(FLOW) and rng.random() < 0.35:
-                depth = min(len(FLOW), depth + 2)
+            # realistic completion curve: ~30 % of work finishes within 12 days, ~60 % within 5 weeks, ~90 % beyond
+            p_done = 0.3 if age <= 12 else 0.6 if age <= 35 else min(0.92, 0.7 + age / 500)
+            if assignee in strong:
+                p_done = min(0.97, p_done + 0.1)
+            if rng.random() < p_done:
+                depth = len(FLOW)
+            else:
+                depth_cap = len(FLOW) - 1 if age > 12 else 5
+                depth = rng.randint(1, depth_cap)
             roll = rng.random()
             if roll < 0.045:
                 final = "Blocked"
@@ -171,8 +182,9 @@ class DemoJira:
             else:
                 final = FLOW[depth - 1]
             history, t, prev = [], created, FLOW[0]
+            step_max = max(1, min(4, age // max(1, depth - 1)))  # transitions must fit inside the ticket's age
             for st in FLOW[1:depth]:
-                t = t + timedelta(days=rng.randint(1, 4), hours=rng.randint(1, 8))
+                t = t + timedelta(days=rng.randint(0, step_max), hours=rng.randint(1, 8))
                 if t > now:
                     break
                 history.append((_iso(t), prev, st))
@@ -197,10 +209,19 @@ class DemoJira:
                         sprints.append(cand)
                         nxt = cand
             fix = []
-            if rng.random() < 0.35:
-                v = rng.choice(self.versions[key][:5])
-                fix = [v]
-            due = (created + timedelta(days=rng.randint(5, 30))).date() if rng.random() < 0.6 else None
+            if rng.random() < 0.45:
+                released_versions = [v for v in self.versions[key] if v["released"]]
+                planned_versions = [v for v in self.versions[key] if not v["released"]]
+                pool = released_versions if done and released_versions else (planned_versions or self.versions[key])
+                fix = [rng.choice(pool)]
+            parent = rng.choice(epics) if itype != "Epic" and rng.random() < 0.7 else None
+            if rng.random() < 0.6:
+                if done:
+                    due = (resolved + timedelta(days=rng.randint(-3, 6))).date()
+                else:
+                    due = (now + timedelta(days=rng.randint(-10, 45))).date()
+            else:
+                due = None
             points = None if itype in ("Bug", "Epic") else float(rng.choice([1, 2, 3, 3, 5, 5, 8, 13]))
             env = rng.choice(["Production", "Staging", "Dev", None, None])
             comment_txt = rng.choice([f"Status update: {final.lower()}", "Waiting on partner API keys", "Blocked by infra change window",
@@ -222,7 +243,7 @@ class DemoJira:
                     "customfield_10007": sprints, "customfield_13000": {"name": f"Team {team}"},
                     "customfield_10004": points, "customfield_10206": {"displayName": lead},
                     "customfield_10300": {"value": env} if env else None,
-                    "parent": None, "duedate": due.isoformat() if due else None, "description": None,
+                    "parent": parent, "duedate": due.isoformat() if due else None, "description": None,
                     "comment": {"comments": [{"author": {"displayName": assignee or lead}, "created": _iso(updated),
                                               "body": {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": comment_txt}]}]}}]},
                 },
@@ -455,7 +476,10 @@ class DemoWorkspace:
         self.forecast = ForecastService(self.analytics)
         self.reports.narrative, self.reports.forecast = self.narrative, self.forecast
         from intelligence.hub import IntelligenceHub
-        self.intelligence = IntelligenceHub(s, self.analytics, self.narrative, self.forecast)
+        from app.services.budget_service import BudgetService
+        self.budgets = BudgetService(self.db) if hasattr(self, "db") else None
+        self.intelligence = IntelligenceHub(s, self.analytics, self.narrative, self.forecast,
+                                            sprint_catalogue=lambda: list(self.jira_source.stats.sprints or []), budgets=self.budgets)
         from app.services.reconciliation_workflow import ReconciliationWorkflow
         self.recon_workflow = ReconciliationWorkflow(self, workspace="demo")
         self.jira_pool = JiraClientPool("demo@example.com", "demo-token", 5, 60)
@@ -468,7 +492,13 @@ class DemoWorkspace:
         self.jira = JiraReconcileService(self.store, self.normalizer, self.jira_boards, self.jira_pool, self.bus,
                                          s.jira_user_map_path, auto_sync=False)
         self.jira_source = JiraDataSource(self.jira_boards, self.normalizer, 180, 5000)
-        self.data = DataSourceService(s, self.store, self.excel, self.jira_source, self.jira_boards, self.jira_pool, self.bus)
+        # connectors live in the demo folder too (imports land in the synthetic workspace, never the real one)
+        from app.db.repos import FileJsonStore
+        from app.services.connectors import ConnectorRegistry
+        from app.services.connectors.service import ConnectorService
+        self.connectors = ConnectorService(ConnectorRegistry(FileJsonStore(root / "connectors.json"), secrets, root / "imports"), self.jira_source, 180)
+        self.data = DataSourceService(s, self.store, self.excel, self.jira_source, self.jira_boards, self.jira_pool, self.bus,
+                                      connectors=self.connectors)
         self.analytics.source_mode = lambda: self.data.mode
         self.jira.source_mode = lambda: self.data.mode
         self.analytics.board_members = self.data.board_members

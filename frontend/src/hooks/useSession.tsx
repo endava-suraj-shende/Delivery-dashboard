@@ -22,6 +22,8 @@ export function homeFor(u: SessionUser | null): string {
   if (u.must_change_password) return '/change-password'
   if (u.status !== 'active' || u.access_expired) return '/pending'
   if (u.role === 'dm' && (u.board_count ?? 0) === 0) return '/onboarding'
+  // role-specific landing: directors/DMs start on the portfolio, employees on their data page, guests on the demo overview
+  if (u.role === 'admin' || u.role === 'dm') return '/portfolio'
   return u.role === 'employee' ? '/excel' : '/'
 }
 

@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -376,3 +376,36 @@ class ReconciliationItem(Base):
         return {"state": self.state, "note": self.note, "codes": self.codes or [], "updated_by": self.updated_by,
                 "updated_at": self.updated_at.isoformat(), "nudged_at": self.nudged_at.isoformat() if self.nudged_at else None,
                 "nudge_count": self.nudge_count}
+
+
+class EngagementBudget(Base):
+    """Commercial envelope for one engagement (a Jira board or project). Kept deliberately small: PSA systems own
+    the ledger; we only need enough to put 'budget exhaustion' next to 'forecast finish'. Rows are upserted by
+    hand, by CSV import or by a PSA connector (source records which)."""
+    __tablename__ = "engagement_budgets"
+    __table_args__ = (UniqueConstraint("scope_type", "scope_value", name="uq_engagement_budget_scope"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    scope_type: Mapped[str] = mapped_column(String(16), nullable=False)   # jira_board | project
+    scope_value: Mapped[str] = mapped_column(String(200), nullable=False)
+    client: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    unit: Mapped[str] = mapped_column(String(8), nullable=False, default="hours")   # hours | money
+    currency: Mapped[Optional[str]] = mapped_column(String(8), nullable=True)
+    budget_total: Mapped[float] = mapped_column(Float, nullable=False, default=0)
+    spent_to_date: Mapped[float] = mapped_column(Float, nullable=False, default=0)
+    weekly_burn: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    start_date: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    end_date: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    as_of: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="manual")   # manual | csv | psa:<provider>
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+    def to_dict(self) -> Dict[str, Any]:
+        iso = lambda d: d.date().isoformat() if d else None  # noqa: E731
+        return {"id": self.id, "scope_type": self.scope_type, "scope_value": self.scope_value, "client": self.client, "unit": self.unit,
+                "currency": self.currency, "budget_total": self.budget_total, "spent_to_date": self.spent_to_date, "weekly_burn": self.weekly_burn,
+                "start_date": iso(self.start_date), "end_date": iso(self.end_date), "as_of": iso(self.as_of), "source": self.source,
+                "notes": self.notes, "updated_at": self.updated_at.isoformat() if self.updated_at else None}
+

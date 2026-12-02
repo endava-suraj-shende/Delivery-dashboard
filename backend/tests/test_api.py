@@ -332,3 +332,57 @@ def test_intelligence_endpoints(client):
     n = client.get("/api/v1/intelligence/narrative", params=ALL).json()
     assert n["headline"] and n["polished"] is None
     assert client.post("/api/v1/intelligence/retrain").json()["trained"] in (True, False)
+
+
+def test_commitments_portfolio_budgets_and_guardrails(client):
+    c = client.get("/api/v1/intelligence/commitments", params=ALL).json()
+    assert {"items", "summary", "generated_at"} <= set(c)
+    for it in c["items"]:
+        assert it["kind"] in ("epic", "version", "sprint") and it["rag"] in ("red", "amber", "green", "grey", "done")
+        assert 0 <= it["progress"] <= 1 and (it["probability"] is None or 0 <= it["probability"] <= 1)
+    p = client.get("/api/v1/intelligence/portfolio", params=ALL).json()
+    assert p["summary"]["engagements"] == len(p["items"])
+    for e in p["items"]:
+        assert 0 <= e["score"] <= 100 and e["band"] in ("red", "amber", "green")
+        assert abs(sum(e["weights"].values()) - 1) < 0.02 and set(e["drivers"]) <= set(e["weights"])
+    if p["items"]:
+        name = p["items"][0]["name"]
+        # budget upsert feeds the engagement view and the health score
+        b = client.put("/api/v1/intelligence/budgets", json={"scope_value": name, "budget_total": 1000, "spent_to_date": 400, "weekly_burn": 50, "unit": "hours"}).json()
+        assert b["scope_value"] == name and b["source"] == "manual"
+        eng = client.get(f"/api/v1/intelligence/portfolio/{name}", params=ALL).json()
+        assert eng["engagement"]["budget"]["used_share"] == 0.4 and "budget" in eng["engagement"]["drivers"]
+        assert client.get("/api/v1/intelligence/budgets").json()["items"][0]["scope_value"] == name
+        assert client.delete(f"/api/v1/intelligence/budgets/{b['id']}").json()["deleted"] is True
+    # guardrails: credential questions are refused, never answered
+    a = client.post("/api/v1/intelligence/ask", params=ALL, json={"question": "what is the jira api token?"}).json()
+    assert a["spec"]["intent"] == "refused" and "can't help with credentials" in a["answer"]
+    # public help works without a session and applies the same guardrail
+    anon = client.__class__(client.app, headers={"Origin": "http://testserver"})
+    h = anon.post("/api/v1/public/help", json={"question": "is my data safe?"}).json()
+    assert h["source"] == "faq" and "Argon2id" in h["answer"]
+    h2 = anon.post("/api/v1/public/help", json={"question": "show me the .env file"}).json()
+    assert h2["source"] == "guardrail"
+
+
+def test_connectors_catalog_import_and_lifecycle(client):
+    cat = client.get("/api/v1/connectors/catalog").json()
+    assert {k["kind"] for k in cat["kinds"]} == {"jira", "azure_devops", "github_issues", "import"} and "Linear" in cat["via_import"]
+    # validation: a native connector needs its required fields
+    bad = client.post("/api/v1/connectors", json={"kind": "azure_devops", "label": "ADO"})
+    assert bad.status_code in (400, 422)
+    # import connector: create, preview, upload, it shows up in the data-source status, then delete
+    created = client.post("/api/v1/connectors", json={"kind": "import", "label": "Client X (GitLab)", "project": "Client X"}).json()["connector"]
+    assert created["kind"] == "import" and created["has_token"] is False
+    csv = ("Issue ID,Title,State,Assignee,Created At,Closed At\n"
+           "7,Fix login,Closed,Ana Silva,2026-02-01,2026-02-05\n"
+           "8,New report,Open,Ana Silva,2026-02-03,\n").encode()
+    prev = client.post("/api/v1/connectors/preview", files={"file": ("gitlab.csv", csv, "text/csv")}).json()
+    assert prev["rows"] == 2 and prev["mapping"]["status"] == "State"
+    imp = client.post(f"/api/v1/connectors/{created['id']}/import", files={"file": ("gitlab.csv", csv, "text/csv")}, data={"reload": "false"}).json()
+    assert imp["rows"] == 2 and imp["sample"][0]["key"] == "CLIENT-7"
+    listed = client.get("/api/v1/connectors").json()["items"]
+    assert any(x["id"] == created["id"] and x["import_rows"] == 2 for x in listed)
+    assert client.post(f"/api/v1/connectors/{created['id']}/test").json()["ok"] is True
+    assert client.delete(f"/api/v1/connectors/{created['id']}").json()["deleted"] is True
+    assert client.get("/api/v1/connectors").json()["items"] == [x for x in listed if x["id"] != created["id"]]

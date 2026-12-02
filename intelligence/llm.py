@@ -38,6 +38,9 @@ class LLMProvider:
         if not self.enabled:
             return None
         p = (self.s.llm_provider or "").lower()
+        from intelligence.guardrails import LLM_SYSTEM_GUARD, redact_secrets
+        system = LLM_SYSTEM_GUARD + "\n\n" + system
+        user = redact_secrets(user) or ""
         body: Dict[str, Any] = {"messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
                                 "temperature": temperature, "max_tokens": max_tokens}
         if json_mode:
